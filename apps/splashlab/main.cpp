@@ -1,7 +1,7 @@
 // splashlab — a bench for judging the splash screen.
 //
 //   splashlab [--scheme <key>] [--dark] [--no-anim]
-//   splashlab --shot <directory>
+//   splashlab --shot <directory>   every layout, both grounds, every ornament
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -50,7 +50,7 @@ int main(int argc, char **argv)
         QStringLiteral("size"));
     const QCommandLineOption shotOption(
         QStringLiteral("shot"),
-        QStringLiteral("Write the window and one splash per scheme to this directory, then exit."),
+        QStringLiteral("Write the window and a splash per layout per scheme to this directory, then exit."),
         QStringLiteral("directory"));
     parser.addOption(schemeOption);
     parser.addOption(darkOption);

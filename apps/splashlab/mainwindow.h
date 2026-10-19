@@ -12,6 +12,7 @@
 #include <QWidget>
 
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QPushButton;
 class QRadioButton;
@@ -72,8 +73,9 @@ public:
     /// --dark.
     void setDarkMode(bool on);
 
-    /// Write the window and one splash per scheme into `dir`.  Returns the
-    /// files written.  Needs no display and no user input.
+    /// Write the window and a splash gallery — every layout, both grounds,
+    /// every ornament — into `dir`.  Returns the files written.  Needs no
+    /// display and no user input.
     QStringList renderShots(const QString &dir, bool dark, const QString &schemeKey);
 
 private:
@@ -90,6 +92,8 @@ private:
     QPushButton *m_playButton = nullptr;
     QSlider *m_scrubber = nullptr;
     QCheckBox *m_darkBox = nullptr;
+    QComboBox *m_layoutCombo = nullptr;
+    QComboBox *m_ornamentCombo = nullptr;
     QPushButton *m_splashButton = nullptr;
     QList<Swatch *> m_swatches;
     QLabel *m_contrastLabel = nullptr;

@@ -55,10 +55,25 @@ cmake --build build             # after touching the library
 
 - Colour engine, both ports, parity proof: **done and passing** (124 lines).
 - Logo asset pipeline: **done**.
-- `VkSplashScreen` and the `splashlab` demo: **done**.
 - Dithered accent bars, both ports: **done and passing**.
-- Web brand lab: **done**.
+- Splash layouts: **five** (Standard, Banner, Stack, Hero, Compact) and **four**
+  ornaments (None, Ghost, Grid, Wedge), in light and dark. Done.
+- Welcome header: **done**.
+- About dialog: **done**.
+- Web brand lab: **done** for the Standard layout and the dithered rules. It
+  does **not** yet mirror the other four layouts or the ornaments — that is the
+  one piece of this work still outstanding.
 - Which dither palette the family uses (2, 3 or 4 colours): **not decided** —
   see `docs/DITHER.md` §3 and `docs/open-questions.md` §8.
 - Per-application scheme assignments, per-application icons, which applications
   get a splash at all: **not decided** — see `docs/open-questions.md`.
+
+## A HiDPI trap worth remembering
+
+`QPixmap::width()` is the **device** width. A source rectangle passed to
+`drawPixmap` is in the pixmap's **logical** coordinates, so it has to be
+divided by the device pixel ratio. Getting this wrong draws a fraction of the
+mark and stretches it, and it is invisible at 1x — which is why the bug
+survived until the logo was rendered at a size where the crop was obvious.
+`Logo::pixmap()` takes a logical box and applies the ratio itself; callers
+must not pre-multiply.

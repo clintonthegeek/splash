@@ -7,6 +7,7 @@
 #include "vkbrand/splash.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
 #include <QEvent>
@@ -42,6 +43,40 @@ constexpr int kSplashStepMs = 2000 / kSplashSteps;
 QString ratio(double value)
 {
     return QStringLiteral("%1 : 1").arg(value, 0, 'f', 2);
+}
+
+/// Names for the splash layouts and ornaments, in enum order.  The combos
+/// carry the enum value as user data, so the widget can never be told to
+/// draw a layout by a magic index that could drift out of order.
+struct ChoiceEntry
+{
+    QString label;
+    int value;
+};
+
+const QList<ChoiceEntry> kLayoutChoices{
+    { QStringLiteral("Standard"), int(VkBrand::VkSplashScreen::Layout::Standard) },
+    { QStringLiteral("Banner"),   int(VkBrand::VkSplashScreen::Layout::Banner) },
+    { QStringLiteral("Stack"),    int(VkBrand::VkSplashScreen::Layout::Stack) },
+    { QStringLiteral("Hero"),     int(VkBrand::VkSplashScreen::Layout::Hero) },
+    { QStringLiteral("Compact"),  int(VkBrand::VkSplashScreen::Layout::Compact) },
+};
+
+const QList<ChoiceEntry> kOrnamentChoices{
+    { QStringLiteral("None"),  int(VkBrand::VkSplashScreen::Ornament::None) },
+    { QStringLiteral("Ghost"), int(VkBrand::VkSplashScreen::Ornament::Ghost) },
+    { QStringLiteral("Grid"),  int(VkBrand::VkSplashScreen::Ornament::Grid) },
+    { QStringLiteral("Wedge"), int(VkBrand::VkSplashScreen::Ornament::Wedge) },
+};
+
+QString fileTag(int value, const QList<ChoiceEntry> &choices)
+{
+    for (const ChoiceEntry &entry : choices) {
+        if (entry.value == value) {
+            return entry.label.toLower();
+        }
+    }
+    return QStringLiteral("unknown");
 }
 
 QLabel *caption(QWidget *parent, const QString &text, int pixelSize,
@@ -262,6 +297,25 @@ MainWindow::MainWindow(QWidget *parent)
     });
     panelLayout->addWidget(m_darkBox);
 
+    // --- the splash shape: layout and ornament
+    auto *shapeBox = new QGroupBox(QStringLiteral("Splash shape"), panel);
+    auto *shapeLayout = new QVBoxLayout(shapeBox);
+    shapeLayout->setContentsMargins(10, 8, 10, 10);
+
+    m_layoutCombo = new QComboBox(shapeBox);
+    for (const ChoiceEntry &entry : kLayoutChoices) {
+        m_layoutCombo->addItem(entry.label, entry.value);
+    }
+    shapeLayout->addWidget(m_layoutCombo);
+
+    m_ornamentCombo = new QComboBox(shapeBox);
+    for (const ChoiceEntry &entry : kOrnamentChoices) {
+        m_ornamentCombo->addItem(entry.label, entry.value);
+    }
+    shapeLayout->addWidget(m_ornamentCombo);
+
+    panelLayout->addWidget(shapeBox);
+
     // --- the real thing
     m_splashButton = new QPushButton(QStringLiteral("Show splash screen"), panel);
     QFont splashFont = m_splashButton->font();
@@ -433,6 +487,10 @@ void MainWindow::showSplash()
     auto *splash = new VkBrand::VkSplashScreen(info, this);
     splash->setDark(m_dark);
     splash->setShowProgress(true);
+    splash->setLayout(VkBrand::VkSplashScreen::Layout(
+                          m_layoutCombo->currentData().toInt()));
+    splash->setOrnament(VkBrand::VkSplashScreen::Ornament(
+                            m_ornamentCombo->currentData().toInt()));
     splash->show();
     splash->showMessage(QStringLiteral("Starting…"), Qt::AlignLeft);
 
@@ -478,29 +536,79 @@ QStringList MainWindow::renderShots(const QString &dir, bool dark, const QString
         written.append(mainPath);
     }
 
-    for (const VkBrand::SchemeInfo &stop : VkBrand::schemes()) {
+    // The layout gallery is the review surface: every scheme in the light
+    // ground gets every layout, the requested scheme gets a dark ground copy
+    // per layout, and every ornament gets a copy per layout so it can be
+    // judged against the shape it sits behind.
+    auto shoot = [&](VkBrand::VkSplashScreen::Layout layout,
+                     VkBrand::VkSplashScreen::Ornament ornament,
+                     bool shootDark,
+                     const QString &name) -> QString {
         VkBrand::VkSplashScreen::AppInfo info;
         info.name = QStringLiteral("DirectDAV");
         info.tagline = QStringLiteral("Calendar and contacts, over WebDAV");
         info.version = QStringLiteral("1.4.2");
         info.build = QStringLiteral("build 7f3c1a9");
-        info.schemeKey = stop.key;
+        info.schemeKey = m_schemeKey;
 
+        const QString path = QDir(dir).filePath(name);
         auto *splash = new VkBrand::VkSplashScreen(info);
-        splash->setDark(dark);
+        // Explicit, not m_dark: the -dark files in the gallery must be dark
+        // regardless of how the lab itself was launched.
+        splash->setDark(shootDark);
         splash->setShowProgress(true);
         splash->setProgress(100);
+        splash->setLayout(layout);
+        splash->setOrnament(ornament);
         splash->show();
         for (int i = 0; i < 8; ++i) {
             QCoreApplication::processEvents();
         }
-        const QString path = QDir(dir).filePath(QStringLiteral("splash-%1.png").arg(stop.key));
-        if (splash->grab().save(path)) {
-            written.append(path);
-        }
+        const bool ok = splash->grab().save(path);
         splash->finish();
         splash->deleteLater();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        return ok ? path : QString();
+    };
+
+    auto layoutAt = [&](int i) {
+        return VkBrand::VkSplashScreen::Layout(kLayoutChoices.at(i).value);
+    };
+
+    for (int li = 0; li < kLayoutChoices.size(); ++li) {
+        const QString ltag = fileTag(kLayoutChoices.at(li).value, kLayoutChoices);
+        // Every scheme gets every layout in the light ground; the dark ground
+        // is one scheme's opinion, so it is only rendered for the requested
+        // scheme, which keeps the gallery at a reviewable size.
+        for (const VkBrand::SchemeInfo &stop : VkBrand::schemes()) {
+            const QString name = QStringLiteral("splash-%1-%2.png").arg(ltag, stop.key);
+            if (const QString p = shoot(layoutAt(li),
+                                        VkBrand::VkSplashScreen::Ornament::None,
+                                        false, name);
+                !p.isEmpty()) {
+                written.append(p);
+            }
+        }
+        if (const QString p = shoot(layoutAt(li),
+                                    VkBrand::VkSplashScreen::Ornament::None,
+                                    true,
+                                    QStringLiteral("splash-%1-%2-dark.png").arg(ltag, m_schemeKey));
+            !p.isEmpty()) {
+            written.append(p);
+        }
+    }
+
+    for (int oi = 1; oi < kOrnamentChoices.size(); ++oi) {
+        const VkBrand::VkSplashScreen::Ornament orn =
+            VkBrand::VkSplashScreen::Ornament(kOrnamentChoices.at(oi).value);
+        const QString otag = fileTag(kOrnamentChoices.at(oi).value, kOrnamentChoices);
+        for (int li = 0; li < kLayoutChoices.size(); ++li) {
+            const QString ltag = fileTag(kLayoutChoices.at(li).value, kLayoutChoices);
+            const QString name = QStringLiteral("splash-%1-%2-%3.png").arg(ltag, m_schemeKey, otag);
+            if (const QString p = shoot(layoutAt(li), orn, false, name); !p.isEmpty()) {
+                written.append(p);
+            }
+        }
     }
     return written;
 }

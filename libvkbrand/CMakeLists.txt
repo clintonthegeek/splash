@@ -4,7 +4,11 @@ add_library(vkbrand STATIC
     src/logo.cpp
     src/dither.cpp
     src/splash.cpp
+    src/welcome.cpp
+    src/about.cpp
     include/vkbrand/splash.h
+    include/vkbrand/welcome.h
+    include/vkbrand/about.h
     include/vkbrand/dither.h
     resources/vkbrand.qrc
 )

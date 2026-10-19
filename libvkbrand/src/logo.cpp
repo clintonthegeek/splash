@@ -45,6 +45,44 @@ QString templateSvg()
     return cachedTemplate();
 }
 
+namespace
+{
+
+// Same reasoning as cachedTemplate(): read the compiled-in mark template once.
+// It carries the symbol's two colour slots, {{A}} and {{B}}, so the mark can
+// be drawn in the brand's own two colours the way the logo draws it.  A
+// one-colour symbol loses the overlap that makes "ViB" legible, so the
+// Hero layout uses both and only the Ghost ornament collapses them into one.
+QString cachedMarkTemplate()
+{
+    static const QString svg = [] {
+        qInitResources_vkbrand();
+        QFile f(QStringLiteral(":/vibekoder/mark-template.svg"));
+        if (!f.open(QIODevice::ReadOnly)) {
+            qWarning("libvkbrand: mark template missing from the resource system");
+            return QString();
+        }
+        return QString::fromUtf8(f.readAll());
+    }();
+    return svg;
+}
+
+QString fillMarkSlots(const QString &svg, const QColor &primary, const QColor &secondary)
+{
+    QString out = svg;
+    out.replace(QStringLiteral("{{A}}"), primary.name(QColor::HexRgb));
+    out.replace(QStringLiteral("{{B}}"), secondary.name(QColor::HexRgb));
+    out.replace(QStringLiteral("{{INK}}"), primary.name(QColor::HexRgb));
+    return out;
+}
+
+} // namespace
+
+QString markSvg(const QColor &primary, const QColor &secondary)
+{
+    return fillMarkSlots(cachedMarkTemplate(), primary, secondary);
+}
+
 QString svgFor(const Scheme &scheme)
 {
     return renderLogo(cachedTemplate(), scheme);
@@ -109,6 +147,53 @@ QIcon icon(const Scheme &scheme, const QSize &box)
         out.addPixmap(pixmap(scheme, QSize(s, s)));
     }
     return out;
+}
+
+QPixmap markPixmap(const QColor &primary, const QColor &secondary, const QSize &box,
+                   Qt::Alignment alignment)
+{
+    if (box.isEmpty() || !box.isValid() || primary.alpha() == 0) {
+        return QPixmap();
+    }
+    QSvgRenderer renderer(markSvg(primary, secondary).toUtf8());
+    if (!renderer.isValid()) {
+        qWarning("libvkbrand: the recoloured mark did not parse as SVG");
+        return QPixmap();
+    }
+    // Rendered at the display's device pixel ratio, for the same reason the
+    // full lockup is: at 1x it looks soft next to crisp text.
+    const qreal dpr = qreal(qApp->devicePixelRatio());
+    QPixmap target(box * dpr);
+    target.setDevicePixelRatio(dpr);
+    target.fill(Qt::transparent);
+
+    const QSizeF native = renderer.defaultSize();
+    if (native.isEmpty()) {
+        return target;
+    }
+    const qreal scale = qMin(qreal(box.width()) / native.width(),
+                             qreal(box.height()) / native.height());
+    const QSizeF fitted(native.width() * scale, native.height() * scale);
+
+    QPainter painter(&target);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    QRectF where(QPointF(0, 0), fitted);
+    if (alignment & Qt::AlignTop) {
+        where.moveTop(0);
+    } else if (alignment & Qt::AlignBottom) {
+        where.moveBottom(box.height());
+    } else {
+        where.moveTop((box.height() - fitted.height()) / 2.0);
+    }
+    if (alignment & Qt::AlignLeft) {
+        where.moveLeft(0);
+    } else if (alignment & Qt::AlignRight) {
+        where.moveRight(box.width());
+    } else {
+        where.moveLeft((box.width() - fitted.width()) / 2.0);
+    }
+    renderer.render(&painter, where);
+    return target;
 }
 
 } // namespace VkBrand::Logo

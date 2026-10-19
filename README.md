@@ -75,7 +75,8 @@ Edit the logo in Inkscape, run the script, and the logo template compiled into
 ## Status
 
 Working: the colour engine, both ports and their parity proof, the logo asset
-pipeline, the splash screen library, the dithered accent bars in both ports,
+pipeline, the splash screen library with its five layouts and four ornaments,
+the dithered accent bars in both ports, the welcome header, the about dialog,
 and both labs.
 
 Not decided: which application gets which colour, which applications get a
@@ -83,3 +84,8 @@ splash screen at all, the per-application icons, and which dither palette the
 family uses — 2, 3 or 4 colours, all three of which work. See
 [docs/open-questions.md](docs/open-questions.md) and
 [docs/DITHER.md](docs/DITHER.md).
+
+Outstanding: the web lab's splash preview still shows the `Standard` layout
+only. It does not yet mirror `Banner`, `Stack`, `Hero`, `Compact` or the
+ornaments. The layouts are specified in [docs/LAYOUTS.md](docs/LAYOUTS.md), so
+the web side is a matter of transcription rather than of decisions.

@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/vibekoder">
         <file alias="logo-template.svg">../../assets/logo/logo-template.svg</file>
+        <file alias="mark-template.svg">../../assets/logo/mark-template.svg</file>
     </qresource>
 </RCC>

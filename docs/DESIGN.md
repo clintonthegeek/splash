@@ -7,6 +7,17 @@ what family it belongs to.
 Everything below is enforced by code in `libvkbrand/` and `web/palette.js`, not
 by good intentions. If a rule here is not in one of those, it is a suggestion.
 
+The rest of the system:
+
+| | |
+|---|---|
+| [PALETTE.md](PALETTE.md) | the colour algorithm, and the two ports of it |
+| [DITHER.md](DITHER.md) | the dithered accent rules |
+| [LAYOUTS.md](LAYOUTS.md) | the splash screen's five layouts and four ornaments |
+| [SURFACES.md](SURFACES.md) | the welcome page, the about dialog, window chrome |
+| [ICONS.md](ICONS.md) | which icon theme, and on which platforms |
+| [open-questions.md](open-questions.md) | what has not been decided yet |
+
 ---
 
 ## 1. Type
