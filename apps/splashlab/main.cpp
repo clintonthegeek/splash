@@ -7,6 +7,8 @@
 
 #include "mainwindow.h"
 
+#include <vkbrand/splash.h>
+
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -42,6 +44,10 @@ int main(int argc, char **argv)
         {QStringLiteral("d"), QStringLiteral("dark")}, QStringLiteral("Use the dark ground."));
     const QCommandLineOption noAnimOption(
         QStringLiteral("no-anim"), QStringLiteral("Do not turn the hue; pin it at the scheme stop."));
+    const QCommandLineOption ditherOption(
+        QStringLiteral("dither"),
+        QStringLiteral("Number of colours the dithered bars are mixed from: 2, 3 or 4. Default 2."),
+        QStringLiteral("size"));
     const QCommandLineOption shotOption(
         QStringLiteral("shot"),
         QStringLiteral("Write the window and one splash per scheme to this directory, then exit."),
@@ -49,8 +55,16 @@ int main(int argc, char **argv)
     parser.addOption(schemeOption);
     parser.addOption(darkOption);
     parser.addOption(noAnimOption);
+    parser.addOption(ditherOption);
     parser.addOption(shotOption);
     parser.process(app);
+
+    // One number for the whole family, so the three palettes can be rendered
+    // side by side and compared.  Set before any splash exists; garbage falls
+    // back to the library default with a warning from the setter.
+    if (parser.isSet(ditherOption)) {
+        VkBrand::VkSplashScreen::setDitherPaletteSize(parser.value(ditherOption).toInt());
+    }
 
     MainWindow window;
     const bool dark = parser.isSet(darkOption);

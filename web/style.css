@@ -406,14 +406,18 @@ main {
   background-image: linear-gradient(to bottom right, var(--wash-a), var(--wash-b));
 }
 
-/* Full-strength accent, where it is a line rather than a field. */
+/* Full-strength accent, where it is a line rather than a field.  The
+ * background-image is a dither, painted by web/dither.js and set from
+ * lab.js; the gradient here is only what is shown before the first paint. */
 .splash__top-rule {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
   height: max(3px, 1.6cqh);
-  background-image: linear-gradient(to right, var(--a), var(--b));
+  background-color: var(--a);
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
 }
 
 .splash__content {
@@ -437,7 +441,9 @@ main {
   margin-top: 4.2cqh;
   width: 24cqw;
   height: max(2px, 0.85cqh);
-  background-image: linear-gradient(to right, var(--a), var(--b));
+  background-color: var(--a);
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
 }
 
 .splash__app {

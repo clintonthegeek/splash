@@ -75,6 +75,13 @@ public:
     void setProgress(int percent);
     int progress() const;
 
+    /// The number of colours the dithered bars are mixed from: 2, 3 or 4.
+    /// See docs/DITHER.md §3.  The family uses one value everywhere; the
+    /// default is 2.  Anything else is rejected with a warning and the
+    /// previous value is kept.
+    static void setDitherPaletteSize(int size);
+    static int ditherPaletteSize();
+
     /// The colours this splash is using, so the main window can match them.
     Scheme scheme() const;
 
@@ -99,7 +106,7 @@ private:
     {
         QRectF topRule;  ///< hairline of full-strength accent along the top edge
         QRectF lockup;
-        QRectF rule;     ///< the a → b gradient rule under the lockup
+        QRectF rule;     ///< the dithered a → b rule under the lockup
         QRectF name;
         QRectF tagline;
         QRectF meta;
@@ -116,7 +123,7 @@ private:
     void centreOnScreen();
     Layout computeLayout() const;
     QFont uiFont(qreal pixelSize, QFont::Weight weight = QFont::Normal) const;
-    void fillAccent(QPainter *painter, const QRectF &where) const;
+    void drawDitherBar(QPainter *painter, const QRectF &where) const;
     void beginFadeIn();
     void beginFadeOut();
     void onFadeFinished();

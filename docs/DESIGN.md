@@ -103,6 +103,9 @@ Fixed across the family, top to bottom:
 
 - 480 × 300 by default, centred, frameless.
 - Fades in and out over 220 ms. Non-blocking throughout.
+- The two accent rules are **dithered**, not smooth gradients: a small palette
+  of the ramp's own colours, mixed by Floyd–Steinberg, so the bar is made of
+  pixels and of the brand's colours. See [DITHER.md](DITHER.md).
 - The lockup is drawn in `a`, `b` and `ink` — never reversed out of a coloured
   field. Reversing it would make the mark monochrome, and a monochrome
   VibeKoder is not a VibeKoder.

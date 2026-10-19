@@ -44,11 +44,11 @@ JavaScript, and they are held together by a test rather than by discipline:
 tools/check-parity.sh          # builds what it needs, then diffs both ports
 ```
 
-121 lines of output — the whole hue circle at two theme polarities, the eight
-family stops, hex round trips and wrapped clocks — must be identical. If they
-are not, the brand is one colour on the website and another inside the
-application. Run it before committing any change to `oklch.cpp`, `palette.cpp`
-or `palette.js`.
+124 lines of output — the whole hue circle at two theme polarities, the eight
+family stops, hex round trips, wrapped clocks, and the pixels of the dithered
+accent bars — must be identical. If they are not, the brand is one colour on
+the website and another inside the application. Run it before committing any
+change to `oklch.cpp`, `palette.cpp`, `dither.cpp` or `palette.js`.
 
 The same script also refuses to let `web/engine.js` go stale. That file is a
 generated classic-script bundle of the two ES modules, because Chromium will
@@ -75,8 +75,11 @@ Edit the logo in Inkscape, run the script, and the logo template compiled into
 ## Status
 
 Working: the colour engine, both ports and their parity proof, the logo asset
-pipeline, the splash screen library, and both labs.
+pipeline, the splash screen library, the dithered accent bars in both ports,
+and both labs.
 
 Not decided: which application gets which colour, which applications get a
-splash screen at all, and the per-application icons. See
-[docs/open-questions.md](docs/open-questions.md).
+splash screen at all, the per-application icons, and which dither palette the
+family uses — 2, 3 or 4 colours, all three of which work. See
+[docs/open-questions.md](docs/open-questions.md) and
+[docs/DITHER.md](docs/DITHER.md).

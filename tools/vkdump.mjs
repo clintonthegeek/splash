@@ -8,6 +8,7 @@
 
 import { schemeAt, hexToOklch, oklchToHex, contrastRatio, thetaAt, SCHEMES }
   from "../web/palette.js";
+import { ditherBar } from "../web/dither.js";
 
 const lines = [];
 
@@ -35,6 +36,20 @@ for (const s of SCHEMES) {
 for (const ms of [0, 1, 15000, 59999, 60000, 119999, 120000,
                   -1, -60000, -120001, 86400000 * 3 + 4321]) {
   lines.push(`thetaat ${ms} ${fixed(thetaAt(ms), 6)}`);
+}
+
+// The dithered accent bars: the same pixels in C++ and in JavaScript, as raw
+// RGB.  A 24x4 patch is small enough to read and large enough to catch a
+// difference in the error diffusion.
+for (const size of [2, 3, 4]) {
+  const rgba = ditherBar(24, 4, schemeAt(0, false), size);
+  let hex = "";
+  for (let i = 0; i < 24 * 4; i++) {
+    hex += rgba[i * 4].toString(16).padStart(2, "0")
+        + rgba[i * 4 + 1].toString(16).padStart(2, "0")
+        + rgba[i * 4 + 2].toString(16).padStart(2, "0");
+  }
+  lines.push(`dither ${size} 24 4 ${hex}`);
 }
 
 process.stdout.write(lines.join("\n") + "\n");

@@ -76,3 +76,19 @@ Eight is a guess. It divides the hue circle evenly, which is tidy and means any
 two applications are a whole number of steps apart. It is also more colours
 than any one person will remember, which defeats the point of a family. If in
 practice nobody can tell Jade from Jade-adjacent, the answer is four stops.
+
+## 8. Which dither palette the family uses
+
+The accent bars are dithered, and the palette can be 2, 3 or 4 colours of the
+`a`→`b` ramp. All three work; see [DITHER.md](DITHER.md) §3 for the pixel
+counts.
+
+The evidence points at 2: it is the only palette whose bar is made purely of
+the mark's own two colours, and its transition is a continuous density rather
+than the banded zones that 3 and 4 produce. The 3-colour middle entry takes
+half the bar, which is a third of the ramp painted flat with a seam at each
+end.
+
+What is needed: a decision, and one number changed in one place — the family
+default in `libvkbrand` and in the web lab. The lab has a three-way control
+and `splashlab --dither 2|3|4` so the choice can be made by looking.

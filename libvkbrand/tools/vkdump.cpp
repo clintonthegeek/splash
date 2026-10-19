@@ -6,9 +6,11 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "vkbrand/dither.h"
 #include "vkbrand/oklch.h"
 #include "vkbrand/palette.h"
 
+#include <QImage>
 #include <QTextStream>
 
 using namespace VkBrand;
@@ -65,6 +67,29 @@ int main()
                       qint64(-1), qint64(-60000), qint64(-120001),
                       qint64(86400000LL * 3 + 4321)}) {
         out << QStringLiteral("thetaat %1 %2\n").arg(ms).arg(thetaAt(ms), 0, 'f', 6);
+    }
+
+    // The dithered accent bars: the same raw pixels the JavaScript port
+    // prints, as RGB, so the error diffusion itself is diffed and not just
+    // the palette.  One line per palette size; see docs/DITHER.md.
+    {
+        const Scheme canonical = Scheme::at(0.0, false);
+        for (const int size : {2, 3, 4}) {
+            const QImage img = ditherRamp(24, 4, schemePalette(canonical, size),
+                                          QColor(canonical.a), QColor(canonical.b));
+            QString hex;
+            hex.reserve(24 * 4 * 6);
+            for (int y = 0; y < img.height(); ++y) {
+                const QRgb *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+                for (int x = 0; x < img.width(); ++x) {
+                    for (int c = 0; c < 3; ++c) {
+                        const int v = (line[x] >> (16 - 8 * c)) & 0xff;
+                        hex += QString::number(v, 16).rightJustified(2, QChar('0'));
+                    }
+                }
+            }
+            out << QStringLiteral("dither %1 24 4 %2\n").arg(size).arg(hex);
+        }
     }
 
     out.flush();

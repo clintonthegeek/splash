@@ -4,9 +4,11 @@
 
 #include "vkbrand/logo.h"
 #include "vkbrand/oklch.h"
+#include "vkbrand/dither.h"
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDebug>
 #include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QHideEvent>
@@ -228,12 +230,57 @@ QFont VkSplashScreen::uiFont(qreal pixelSize, QFont::Weight weight) const
     return font;
 }
 
-void VkSplashScreen::fillAccent(QPainter *painter, const QRectF &where) const
+namespace
 {
-    QLinearGradient g(where.topLeft(), where.topRight());
-    g.setColorAt(0.0, QColor(m_scheme.a));
-    g.setColorAt(1.0, QColor(m_scheme.b));
-    painter->fillRect(where, g);
+
+/// The number of colours the dithered bars are mixed from: 2, 3 or 4.  One
+/// number for the whole family; see docs/DITHER.md §3.  The default is 2
+/// until the family says otherwise.
+int s_ditherPaletteSize = 2;
+
+} // namespace
+
+void VkSplashScreen::setDitherPaletteSize(int size)
+{
+    // Rejected, not clamped: a caller asking for 7 has read §3 and is
+    // surprised; silently handing it 4 would hide the mistake.  The previous
+    // value stays.
+    if (size != 2 && size != 3 && size != 4) {
+        qWarning() << "VkSplashScreen::setDitherPaletteSize: size must be 2, 3 or 4,"
+                   << "got" << size << "- keeping"
+                   << s_ditherPaletteSize;
+        return;
+    }
+    s_ditherPaletteSize = size;
+}
+
+int VkSplashScreen::ditherPaletteSize()
+{
+    return s_ditherPaletteSize;
+}
+
+void VkSplashScreen::drawDitherBar(QPainter *painter, const QRectF &where) const
+{
+    if (where.isEmpty()) {
+        return;
+    }
+
+    // The bar is computed at device resolution and drawn at its layout
+    // rectangle with the device pixel ratio set on the pixmap, so a HiDPI
+    // screen gets single-device-pixel dots.  A dither made of 2x2
+    // logical-pixel blocks is not a dither.
+    const qreal dpr = qreal(qApp->devicePixelRatio());
+    const int x = qRound(where.left() * dpr);
+    const int y = qRound(where.top() * dpr);
+    const int w = qRound(where.width() * dpr);
+    const int h = qRound(where.height() * dpr);
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+
+    const QPixmap bar = ditherBar(m_scheme, w, h, s_ditherPaletteSize, dpr);
+    painter->drawPixmap(QRectF(x / dpr, y / dpr, w / dpr, h / dpr), bar,
+                        QRectF(0, 0, w, h));
 }
 
 VkSplashScreen::Layout VkSplashScreen::computeLayout() const
@@ -449,16 +496,18 @@ void VkSplashScreen::drawContents(QPainter *painter)
     wash.setColorAt(1.0, over(paper, QColor(m_scheme.b), kWashAlpha));
     painter->fillRect(area, wash);
 
-    // Full-strength accent, where it is a line rather than a field: a hairline
-    // along the top edge, and a short gradient rule under the lockup.  These
-    // carry the brand at full saturation without putting any text on top of it.
-    fillAccent(painter, m_layout.topRule);
+    // Full-strength accent, where it is a line rather than a field: a dithered
+    // hairline along the top edge, and a short dithered rule under the lockup.
+    // These carry the brand at full saturation without putting any text on top
+    // of it, and they are made of the scheme's own colours rather than a third
+    // colour a smooth ramp would have invented.
+    drawDitherBar(painter, m_layout.topRule);
 
     if (!m_lockup.isNull()) {
         painter->drawPixmap(m_layout.lockup, m_lockup, QRectF(QPointF(), QSizeF(m_lockupDevice)));
     }
 
-    fillAccent(painter, m_layout.rule);
+    drawDitherBar(painter, m_layout.rule);
 
     painter->setPen(ink);
     if (!m_info.name.isEmpty()) {

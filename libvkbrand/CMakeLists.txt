@@ -2,8 +2,10 @@ add_library(vkbrand STATIC
     src/oklch.cpp
     src/palette.cpp
     src/logo.cpp
+    src/dither.cpp
     src/splash.cpp
     include/vkbrand/splash.h
+    include/vkbrand/dither.h
     resources/vkbrand.qrc
 )
 add_library(VkBrand::vkbrand ALIAS vkbrand)
