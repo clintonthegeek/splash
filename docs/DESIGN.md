@@ -85,25 +85,27 @@ rule under the wordmark, a progress track — and never underneath body text.
 Fixed across the family, top to bottom:
 
 ```
-┌─────────────────────────────────────────┐
-│                                         │
-│                                         │  paper, full bleed
-│                                         │
-│           ██ ViB  KODER.ca              │  the lockup, at its true colours
-│                                         │
-│           ───────────────────           │  the a → b gradient rule
-│                                         │
-│           DirectDAV                     │  Light 300, ink
-│           Tagline, one line             │  Regular 400, ink at 70%
-│                                         │
-│           1.4.2 · built 2026-10-19      │  Regular 400, smallest
-│                                         │
-│  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░  │  progress, only when asked for
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  ← a → b hairline, full bleed
+┃                                         ┃
+┃                                         ┃  paper, plus a 45° wash of
+┃         ██ ViB  KODER.ca                ┃  a → b at 11% opacity
+┃                                         ┃
+┃           ─────────                     ┃  a → b gradient rule
+┃                                         ┃
+┃           DirectDAV                     ┃  DemiBold, ink
+┃           Tagline, one line             ┃  Regular, ink
+┃                                         ┃
+┃           1.4.2 · built 2026-10-19      ┃  Regular, smallest
+┃                                         ┃
+┃  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  ┃  progress: plate track, a fill
 └─────────────────────────────────────────┘
 ```
 
 - 480 × 300 by default, centred, frameless.
-- Fades in over 250 ms and out over 200 ms. Non-blocking throughout.
+- Fades in and out over 220 ms. Non-blocking throughout.
+- The lockup is drawn in `a`, `b` and `ink` — never reversed out of a coloured
+  field. Reversing it would make the mark monochrome, and a monochrome
+  VibeKoder is not a VibeKoder.
 - A **fixed** scheme stop, never an animated one. See PALETTE.md §6.
 - Dark mode is not an afterthought: `paper` becomes a tinted near-black and the
   mark's `INK` slot becomes near-white, while `a` and `b` stay exactly as they
@@ -116,12 +118,21 @@ splash screen. `VkSplashScreen::windowPalette()` returns a `QPalette` built from
 the same `Scheme`:
 
 ```cpp
-const auto scheme = VkBrand::SchemeInfo info = VkBrand::schemeByKey(appSchemeKey());
-auto *splash = new VkBrand::VkSplashScreen({appName, tagline, version, {}, info.key});
-splash->showMessage(QCoreApplication::applicationName());
+// One line per application, and the only place the colour is decided.
+static const char *const kSchemeKey = "azure";
+
+const VkBrand::SchemeInfo info = VkBrand::schemeByKey(
+    QString::fromLatin1(kSchemeKey));
+auto *splash = new VkBrand::VkSplashScreen(
+    {QStringLiteral("DirectDAV"),
+     QStringLiteral("Calendar and contacts, over WebDAV"),
+     QStringLiteral("1.4.2"),
+     QString(),
+     info.key});
 splash->show();
 
-mainWindow->setPalette(VkBrand::VkSplashScreen::windowPalette(scheme, dark));
+mainWindow->setPalette(VkBrand::VkSplashScreen::windowPalette(
+    splash->scheme(), dark));
 mainWindow->show();
 splash->finish(&mainWindow);
 ```

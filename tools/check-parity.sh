@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Proof that the C++ and JavaScript palette engines are the same algorithm.
+# Proof that the C++ and JavaScript palette engines are the same algorithm, and
+# that web/engine.js - generated from the JavaScript modules - is not stale.
 #
 #   tools/check-parity.sh [path-to-vkbrand-dump]
 #
@@ -12,7 +13,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dump="${1:-}"
 
 if [[ -z "$dump" ]]; then
-    dump="$root/build/vkbrand-dump"
+    dump="$root/build/libvkbrand/vkbrand-dump"
     echo "building $dump"
     cmake -S "$root" -B "$root/build" -G Ninja >/dev/null
     cmake --build "$root/build" --target vkbrand-dump >/dev/null
@@ -33,3 +34,6 @@ else
     head -40 /tmp/vk-parity.diff >&2
     exit 1
 fi
+
+echo "checking web/engine.js is not stale"
+node "$root/tools/bundle-web.mjs" --check

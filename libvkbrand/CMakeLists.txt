@@ -3,6 +3,7 @@ add_library(vkbrand STATIC
     src/palette.cpp
     src/logo.cpp
     src/splash.cpp
+    include/vkbrand/splash.h
     resources/vkbrand.qrc
 )
 add_library(VkBrand::vkbrand ALIAS vkbrand)

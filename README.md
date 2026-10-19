@@ -50,6 +50,15 @@ are not, the brand is one colour on the website and another inside the
 application. Run it before committing any change to `oklch.cpp`, `palette.cpp`
 or `palette.js`.
 
+The same script also refuses to let `web/engine.js` go stale. That file is a
+generated classic-script bundle of the two ES modules, because Chromium will
+not load a module from a `file://` page and this lab has to open by
+double-click. After editing a module:
+
+```sh
+node tools/bundle-web.mjs
+```
+
 ## Regenerating the logo
 
 `VibeKoder_vec.svg` is the Inkscape source, with the wordmark converted to

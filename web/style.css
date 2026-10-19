@@ -16,11 +16,9 @@
   --rule: color-mix(in srgb, var(--ink) 14%, transparent);
   --rule-strong: color-mix(in srgb, var(--ink) 30%, transparent);
   --muted: color-mix(in srgb, var(--ink) 68%, transparent);
-
   --radius: 18px;
   --radius-sm: 10px;
-  --gap: clamp(1.25rem, 3vw, 2.5rem);
-  --measure: 62rem;
+  --measure: 70rem;
   --font: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
@@ -330,7 +328,7 @@ main {
 .card__theta { margin: 0; font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
 
 .card__plate {
-  background: var(--plate);
+  background: color-mix(in srgb, var(--card-plate) 70%, var(--paper));
   border-radius: var(--radius-sm);
   padding: 1rem 0.85rem;
 }
@@ -389,59 +387,119 @@ main {
 .splash-card figcaption { font-size: 0.85rem; color: var(--muted); }
 
 .splash {
-  aspect-ratio: 16 / 10;
+  /* 480 x 300 is the size libvkbrand/src/splash.cpp lays the splash out for, and
+   * every measurement below is that file's, expressed against the box with
+   * container query units — so the preview and the Qt screen cannot drift apart
+   * visually.  Horizontal measures use cqw and vertical ones cqh for the same
+   * reason: qMin(W - 2 * padX, W * 0.66) has to stay a min() of two widths of
+   * the box, not of the column the rule happens to sit in. */
+  container-type: size;
+  position: relative;
+  aspect-ratio: 480 / 300;
   border-radius: var(--radius-sm);
   border: 1px solid var(--rule-strong);
-  padding: clamp(1rem, 3vw, 2rem);
+  overflow: hidden;
+  font-family: "Cantarell", var(--font);
+  color: var(--ink);
+  background-color: var(--paper);
+  /* paper, flat, then a 45-degree wash of a and b at kWashAlpha over it. */
+  background-image: linear-gradient(to bottom right, var(--wash-a), var(--wash-b));
+}
+
+/* Full-strength accent, where it is a line rather than a field. */
+.splash__top-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: max(3px, 1.6cqh);
+  background-image: linear-gradient(to right, var(--a), var(--b));
+}
+
+.splash__content {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  /* the optical bias computeLayout() applies: the block reads low, so it is
+   * nudged up by 2.5% of the height. */
+  transform: translateY(-50%);
+  margin-top: -2.5cqh;
+  padding: 0 8.5cqw;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: clamp(0.4rem, 1.4vw, 0.9rem);
-  overflow: hidden;
-  background: linear-gradient(135deg, var(--a) 0%, var(--b) 100%);
-  color: var(--ink);
 }
 
-.splash--light { background: linear-gradient(135deg, var(--paper) 0%, var(--plate) 100%); }
+.splash__lockup { width: min(83cqw, 66cqw); }
 
-.splash__lockup { width: min(58%, 15rem); }
+.splash__rule {
+  margin-top: 4.2cqh;
+  width: 24cqw;
+  height: max(2px, 0.85cqh);
+  background-image: linear-gradient(to right, var(--a), var(--b));
+}
 
 .splash__app {
-  margin: 0;
-  font-size: clamp(1.75rem, 1rem + 3.4vw, 3rem);
-  font-weight: 680;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
+  margin: 4.2cqh 0 0;
+  font-size: 9.3cqh;
+  font-weight: 600;
+  line-height: 1.2;
   text-align: center;
-  /* the name is long (AkwaintNext) — break it rather than let it overflow */
+  /* Qt elides instead of wrapping; the preview breaks instead, because a
+   * wrapped name is more useful to look at than a truncated one. */
   overflow-wrap: anywhere;
-  hyphens: auto;
+}
+
+.splash__tagline {
+  margin: 2.6cqh 0 0;
+  font-size: 4.3cqh;
+  line-height: 1.2;
+  opacity: 0.88;
+  text-align: center;
 }
 
 .splash__version {
+  margin: 2cqh 0 0;
+  font-size: 3.7cqh;
+  line-height: 1.2;
+  opacity: 0.78;
+  text-align: center;
+}
+
+.splash__status {
+  position: absolute;
+  left: 8.5cqw;
+  right: 8.5cqw;
+  /* bar + 5% of the height + one meta line: exactly where splash.cpp anchors
+   * the status text so it cannot collide with the bar. */
+  bottom: calc(max(3px, 1.2cqh) + 5cqh + 4.5cqh);
   margin: 0;
-  font-family: var(--mono);
-  font-size: clamp(0.7rem, 0.62rem + 0.3vw, 0.85rem);
-  letter-spacing: 0.08em;
-  opacity: 0.85;
+  font-size: 4cqh;
+  line-height: 1.2;
+  opacity: 0.9;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .splash__progress {
-  width: min(62%, 17rem);
-  height: 6px;
-  margin-top: 0.4rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 26%, transparent);
-  overflow: hidden;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: max(3px, 1.2cqh);
+  /* Track in plate, fill in a: on a paper background these are the two colours
+   * that are meant to be looked at rather than read. */
+  background: var(--plate);
 }
 
 .splash__progress-fill {
   display: block;
   height: 100%;
   width: 62%;
-  border-radius: inherit;
-  background: var(--ink);
+  background: var(--a);
 }
 
 /* --- 4. contrast report -------------------------------------------------- */
@@ -551,6 +609,8 @@ main {
 
 @media (max-width: 34rem) {
   .controls { flex-direction: column; align-items: stretch; }
+  /* flex-basis would otherwise become a 22rem *height* in a column layout. */
+  .scrubber { flex: 0 0 auto; min-width: 0; }
   .select { min-width: 0; width: 100%; }
   .readout { font-size: 0.8rem; }
 }

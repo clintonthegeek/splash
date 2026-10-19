@@ -2,9 +2,17 @@
 
 #include "vkbrand/logo.h"
 
+#include <QGuiApplication>
 #include <QFile>
 #include <QPainter>
 #include <QSvgRenderer>
+
+// The resource object generated from resources/vkbrand.qrc is compiled into
+// this static library, so the linker is free to leave it out of the image
+// entirely: nothing references it until something asks for it by name, and a
+// Q_INIT_RESOURCE inside a namespace would land in that namespace instead of
+// finding this one.
+extern int qInitResources_vkbrand();
 
 namespace VkBrand::Logo
 {
@@ -18,6 +26,8 @@ namespace
 QString cachedTemplate()
 {
     static const QString svg = [] {
+        // Ask for the compiled-in template by name; see above.
+        qInitResources_vkbrand();
         QFile f(QStringLiteral(":/vibekoder/logo-template.svg"));
         if (!f.open(QIODevice::ReadOnly)) {
             qWarning("libvkbrand: logo template missing from the resource system");
@@ -53,7 +63,7 @@ QPixmap pixmap(const Scheme &scheme, const QSize &box, Qt::Alignment alignment)
     // Render at the device pixel ratio the target will be shown at; a splash
     // on a HiDPI screen drawn at 1x looks soft in a way that is obvious next
     // to the crisp text underneath it.
-    const qreal dpr = qreal(QPixmap::devicePixelRatio());
+    const qreal dpr = qreal(qApp->devicePixelRatio());
     QPixmap target(box * dpr);
     target.setDevicePixelRatio(dpr);
     target.fill(Qt::transparent);

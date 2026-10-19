@@ -1,0 +1,79 @@
+// splashlab — a bench for judging the splash screen.
+//
+//   splashlab [--scheme <key>] [--dark] [--no-anim]
+//   splashlab --shot <directory>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "mainwindow.h"
+
+#include <QApplication>
+#include <QCommandLineOption>
+#include <QCommandLineParser>
+#include <QFontDatabase>
+#include <QTextStream>
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("splashlab"));
+    QApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+    QApplication::setOrganizationName(QStringLiteral("VibeKoder"));
+
+    // The family look.  Asking for a family Qt has never heard of falls back to
+    // the platform default silently, so a machine without Cantarell simply
+    // gets whatever it would have got anyway.
+    QFont ui = QApplication::font();
+    if (QFontDatabase::families().contains(QStringLiteral("Cantarell"), Qt::CaseInsensitive)) {
+        ui.setFamilies({QStringLiteral("Cantarell")});
+        QApplication::setFont(ui);
+    }
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("VibeKoder splash screen lab"));
+    parser.addHelpOption();
+    parser.addVersionOption();
+
+    const QCommandLineOption schemeOption(
+        {QStringLiteral("s"), QStringLiteral("scheme")},
+        QStringLiteral("Start on this scheme key (canonical, ember, lime, jade, azure, violet, magenta, coral)."),
+        QStringLiteral("key"));
+    const QCommandLineOption darkOption(
+        {QStringLiteral("d"), QStringLiteral("dark")}, QStringLiteral("Use the dark ground."));
+    const QCommandLineOption noAnimOption(
+        QStringLiteral("no-anim"), QStringLiteral("Do not turn the hue; pin it at the scheme stop."));
+    const QCommandLineOption shotOption(
+        QStringLiteral("shot"),
+        QStringLiteral("Write the window and one splash per scheme to this directory, then exit."),
+        QStringLiteral("directory"));
+    parser.addOption(schemeOption);
+    parser.addOption(darkOption);
+    parser.addOption(noAnimOption);
+    parser.addOption(shotOption);
+    parser.process(app);
+
+    MainWindow window;
+    const bool dark = parser.isSet(darkOption);
+    const QString schemeKey = parser.isSet(schemeOption)
+        ? parser.value(schemeOption)
+        : QStringLiteral("canonical");
+    window.setDarkMode(dark);
+    window.selectScheme(schemeKey);
+    window.setAnimationEnabled(!parser.isSet(noAnimOption));
+    window.show();
+
+    if (parser.isSet(shotOption)) {
+        // --shot has to work with no display and no user, so nothing may wait
+        // on the event loop: the window is grabbed and every splash is
+        // rendered to a pixmap straight away.
+        QTextStream out(stdout);
+        const QStringList files = window.renderShots(parser.value(shotOption), dark, schemeKey);
+        for (const QString &file : files) {
+            out << file << Qt::endl;
+        }
+        out.flush();
+        return files.isEmpty() ? 1 : 0;
+    }
+
+    return app.exec();
+}

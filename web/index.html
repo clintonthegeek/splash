@@ -7,6 +7,7 @@
 <meta name="description" content="The VibeKoder.ca identity: one hue rotation, eight applications, a splash screen and an honest contrast report.">
 <link rel="icon" href="../assets/logo/appicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./style.css">
+<script src="./engine.js" defer></script>
 <script src="./lab.js" defer></script>
 </head>
 <body>
@@ -87,10 +88,14 @@
     <div class="panel__head">
       <h2 id="splash-heading"><span class="step">3</span> Splash preview</h2>
       <p class="panel__lede">
-        What the Qt splash draws: a full-bleed diagonal gradient from <span class="mono">a</span> to
-        <span class="mono">b</span>, the lockup reversed out in <span class="mono">ink</span>, the
-        application name set large, a version line and a progress bar. The light variant below is
-        the same composition over paper and plate.
+        The Qt splash, at the 480&times;300 it is designed for: <span class="mono">paper</span>
+        filled flat, then a 45&deg; wash of <span class="mono">a</span> and
+        <span class="mono">b</span> at 11&nbsp;% over it &mdash; accent colours are graphics,
+        never text &mdash; a full-strength accent hairline along the top edge, the lockup in its
+        own two colours at 66&nbsp;% of the width, a short accent rule beneath it, then the
+        application name, an optional tagline, the version line and the status message, with the
+        progress bar along the bottom edge. The two cards are that composition in the dark and
+        the light scheme.
       </p>
     </div>
 
@@ -106,28 +111,46 @@
     <div class="splash-grid">
       <figure class="splash-card">
         <div class="splash" id="splash-dark">
-          <div class="splash__lockup" id="splash-dark-lockup"></div>
-          <p class="splash__app" data-app-name>DirectDAV</p>
-          <p class="splash__version">Version 0.1.0</p>
+          <div class="splash__top-rule"></div>
+          <div class="splash__content">
+            <div class="splash__lockup" id="splash-dark-lockup"></div>
+            <div class="splash__rule"></div>
+            <p class="splash__app" data-app-name>DirectDAV</p>
+            <p class="splash__tagline" data-app-tagline>Calendar and contacts, over WebDAV</p>
+            <p class="splash__version">1.4.2 · build 7f3c1a9</p>
+          </div>
+          <p class="splash__status">Loading calendars…  62%</p>
           <div class="splash__progress" role="progressbar" aria-label="Startup progress"
                aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-valuetext="62 percent">
             <span class="splash__progress-fill"></span>
           </div>
         </div>
-        <figcaption>Dark: <span class="mono">a</span>&nbsp;&rarr;&nbsp;<span class="mono">b</span> gradient, lockup in dark-mode <span class="mono">ink</span>.</figcaption>
+        <figcaption>
+          Dark mode: <span class="mono">paper</span> at L&nbsp;0.18 under an 11&nbsp;% wash,
+          <span class="mono">ink</span> at L&nbsp;0.97, accent hairlines at full strength.
+        </figcaption>
       </figure>
 
       <figure class="splash-card">
-        <div class="splash splash--light" id="splash-light">
-          <div class="splash__lockup" id="splash-light-lockup"></div>
-          <p class="splash__app" data-app-name>DirectDAV</p>
-          <p class="splash__version">Version 0.1.0</p>
+        <div class="splash" id="splash-light">
+          <div class="splash__top-rule"></div>
+          <div class="splash__content">
+            <div class="splash__lockup" id="splash-light-lockup"></div>
+            <div class="splash__rule"></div>
+            <p class="splash__app" data-app-name>DirectDAV</p>
+            <p class="splash__tagline" data-app-tagline>Calendar and contacts, over WebDAV</p>
+            <p class="splash__version">1.4.2 · build 7f3c1a9</p>
+          </div>
+          <p class="splash__status">Loading calendars…  62%</p>
           <div class="splash__progress" role="progressbar" aria-label="Startup progress"
                aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-valuetext="62 percent">
             <span class="splash__progress-fill"></span>
           </div>
         </div>
-        <figcaption>Light: paper&ndash;plate gradient, lockup in light-mode <span class="mono">ink</span>.</figcaption>
+        <figcaption>
+          Light mode: <span class="mono">paper</span> at L&nbsp;0.985 under the same 11&nbsp;%
+          wash, <span class="mono">ink</span> at L&nbsp;0.28.
+        </figcaption>
       </figure>
     </div>
   </section>
@@ -170,8 +193,9 @@
 <footer class="colophon">
   <p id="engine-badge" class="badge">engine: loading&hellip;</p>
   <p>
-    Colours, contrast figures and every logo on this page are produced by
-    <span class="mono">web/palette.js</span> at run time. Nothing here is a screenshot.
+    Colours, contrast figures and every logo on this page are produced at run time by
+    <span class="mono">web/engine.js</span>, generated from <span class="mono">web/palette.js</span>.
+    Nothing here is a screenshot.
   </p>
 </footer>
 
