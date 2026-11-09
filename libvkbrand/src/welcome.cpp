@@ -26,7 +26,6 @@ constexpr qreal kLockupAspect = 183.3599 / 38.3377;
 /// The 11% wash the splash uses, for the same reason: at 11% over `paper`,
 /// `ink` still measures about 12:1, so the band is warm without ever putting
 /// text on a field the text cannot be read from.
-constexpr qreal kWashAlpha = 0.11;
 
 /// The dithered rule along the bottom edge, as a fraction of the band height.
 /// The splash's top edge hairline uses the same expression; the family's

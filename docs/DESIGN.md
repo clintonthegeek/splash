@@ -116,8 +116,9 @@ Five layouts, one composition. `Standard` is the vertical one, top to bottom:
 - **No progress bar.** The splash cannot know how long the application will
   take, so it does not claim to. It is up for two seconds, or until the
   application is ready, whichever is later.
-- The scroll bar is the one moving element: a dithered band slides through a
-  window beneath the name, twice, and the window is empty at both ends. See
+- The scroll bar is the one moving element: a dithered band swells from the
+  page's own background out through `a` to `b` and back again, sliding through a
+  window beneath the name. It has no seam and no ends to explain. See
   [LAYOUTS.md](LAYOUTS.md) §4.
 - The frame is the only place `a` appears at full strength as a field.
 - The lockup is drawn in `a`, `b` and `ink` — never reversed out of a coloured

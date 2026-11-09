@@ -35,23 +35,60 @@
  * @returns {Uint8ClampedArray} RGBA, width * height * 4
  */
 export function ditherRamp(width, height, palette, from, to) {
+  return ditherStops(width, height, palette, [
+    { t: 0, rgb: from },
+    { t: 1, rgb: to },
+  ]);
+}
+
+/**
+ * @typedef {{t: number, rgb: Rgb}} DitherStop  a colour at a position 0..1
+ *
+ * Floyd-Steinberg error diffusion of a piecewise-linear colour path.
+ *
+ * The target at each column is read off the path: the stops are joined by
+ * straight lines in gamma-encoded sRGB, so a path that returns to where it
+ * started has no seam anywhere in it.  That is what the scroll bar needs — its
+ * band leaves and re-enters the background colour, and a two-stop ramp could
+ * only produce that as two ramps butted together with a hard edge in the
+ * middle.
+ *
+ * @param {number} width   in pixels
+ * @param {number} height  in pixels
+ * @param {Rgb[]} palette  the colours the dither may choose between
+ * @param {DitherStop[]} stops  ascending `t`, at least one, covering 0..1
+ * @returns {Uint8ClampedArray} RGBA, width * height * 4
+ */
+export function ditherStops(width, height, palette, stops) {
   // Whole pixels only.  A fractional width would make the buffer a length
   // that is not a multiple of four, and a half pixel is not a thing a dither
   // can be made of.
   width = Math.max(0, Math.round(width));
   height = Math.max(0, Math.round(height));
   const out = new Uint8ClampedArray(width * height * 4);
-  if (width <= 0 || height <= 0 || palette.length === 0) {
+  if (width <= 0 || height <= 0 || palette.length === 0 || stops.length === 0) {
     return out;
   }
 
-  // Per-column target, so the ramp is computed once rather than per row.
+  // Per-column target, so the path is walked once rather than per row.
   const target = new Float64Array(width * 3);
-  for (let x = 0; x < width; x++) {
-    const t = width > 1 ? x / (width - 1) : 0;
-    target[x * 3 + 0] = from[0] + (to[0] - from[0]) * t;
-    target[x * 3 + 1] = from[1] + (to[1] - from[1]) * t;
-    target[x * 3 + 2] = from[2] + (to[2] - from[2]) * t;
+  {
+    let index = 0;
+    for (let x = 0; x < width; x++) {
+      const t = width > 1 ? x / (width - 1) : 0;
+      // Walk forward, never back: t increases with x, so the segment index
+      // only ever advances and this stays linear in the width.
+      while (index + 2 < stops.length && t > stops[index + 1].t) {
+        index++;
+      }
+      const s0 = stops[index];
+      const s1 = stops[Math.min(index + 1, stops.length - 1)];
+      const span = s1.t - s0.t;
+      const u = span > 0 ? Math.min(1, Math.max(0, (t - s0.t) / span)) : 0;
+      target[x * 3 + 0] = s0.rgb[0] + (s1.rgb[0] - s0.rgb[0]) * u;
+      target[x * 3 + 1] = s0.rgb[1] + (s1.rgb[1] - s0.rgb[1]) * u;
+      target[x * 3 + 2] = s0.rgb[2] + (s1.rgb[2] - s0.rgb[2]) * u;
+    }
   }
 
   // Two rows of accumulated error.  The current row receives the 7/16 pushed
@@ -181,6 +218,68 @@ export function schemePalette(scheme, size) {
   return palette;
 }
 
+// --- the scroll bar ---------------------------------------------------------
+
+/** How much accent is laid over `paper` to warm the background.  Kept here
+ *  rather than in the splash widget because the scroll band's ends have to be
+ *  this exact colour, or the band pops into view instead of arriving. */
+export const WASH_ALPHA = 0.11;
+
+/** `tint` laid over `base` at `alpha`, per channel, gamma-encoded. */
+export function over(base, tint, alpha) {
+  return [
+    base[0] + (tint[0] - base[0]) * alpha,
+    base[1] + (tint[1] - base[1]) * alpha,
+    base[2] + (tint[2] - base[2]) * alpha,
+  ];
+}
+
+/**
+ * The colour the splash's background is at the point the band sits on: the 45°
+ * wash of the two accents over `paper`, sampled at its midpoint.
+ *
+ * It is the band's first and last colour, so that the band leaves and re-enters
+ * the background without an edge.  Not `paper`: the background is washed, and a
+ * band that started at bare paper would show a lighter patch at each end.
+ */
+export function backgroundWash(scheme) {
+  const a = hexToRgb(scheme.a);
+  const b = hexToRgb(scheme.b);
+  return over(hexToRgb(scheme.paper), mixRgb(a, b, 0.5), WASH_ALPHA);
+}
+
+/**
+ * The scroll band's gradient: background → A → B → A → background.
+ *
+ * One swell, not two cycles.  Two cycles put an abrupt `B`-against-`A` seam in
+ * the middle of the band; a path that returns to where it started has no seam
+ * anywhere, and its ends are already the background colour, so the band fades
+ * in and out of the splash rather than sliding over it.
+ */
+export function scrollBandStops(scheme) {
+  return [
+    { t: 0.0, rgb: backgroundWash(scheme) },
+    { t: 0.25, rgb: hexToRgb(scheme.a) },
+    { t: 0.5, rgb: hexToRgb(scheme.b) },
+    { t: 0.75, rgb: hexToRgb(scheme.a) },
+    { t: 1.0, rgb: backgroundWash(scheme) },
+  ];
+}
+
+/**
+ * The palette the scroll band is dithered from.
+ *
+ * The background colour comes first and is not optional: the band's ends are
+ * that colour, and a palette without it could only render them as a speckle of
+ * the two accents, which is the opposite of fading into the page.
+ *
+ * After it come the scheme's `size` ramp levels, so the knob still changes how
+ * finely the band is quantised.
+ */
+export function scrollBandPalette(scheme, size) {
+  return [backgroundWash(scheme), ...schemePalette(scheme, size)];
+}
+
 /**
  * The bar itself: the ramp from `a` to `b`, dithered through `palette`.
  */
@@ -190,10 +289,28 @@ export function ditherBar(width, height, scheme, size) {
 }
 
 /**
+ * The scroll band: one background → A → B → A → background swell, dithered
+ * through the band's palette.  Its width is the band's own, not the window's;
+ * the window is what it is seen through.
+ */
+export function ditherBand(width, height, scheme, size) {
+  return ditherStops(width, height, scrollBandPalette(scheme, size),
+                      scrollBandStops(scheme));
+}
+
+/** The scroll band as a PNG data URL, for CSS background-image.  Browser only. */
+export function ditherBandDataUrl(width, height, scheme, size) {
+  return toDataUrl(ditherBand(width, height, scheme, size), width, height);
+}
+
+/**
  * The bar as a PNG data URL, for CSS background-image.  Browser only.
  */
 export function ditherBarDataUrl(width, height, scheme, size) {
-  const rgba = ditherBar(width, height, scheme, size);
+  return toDataUrl(ditherBar(width, height, scheme, size), width, height);
+}
+
+function toDataUrl(rgba, width, height) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;

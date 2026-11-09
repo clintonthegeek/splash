@@ -90,6 +90,56 @@ int main()
             }
             out << QStringLiteral("dither %1 24 4 %2\n").arg(size).arg(hex);
         }
+
+        // The scroll band: its background colour, its gradient stops, its
+        // palette, and the pixels of a 32x4 patch.  This is what the splash
+        // animates, so it has to be the same on both sides to the last byte.
+        const auto hexOf = [](const DitherColor &c) {
+            const auto part = [](double v) {
+                return QString::number(qRound(v), 16).rightJustified(2, QChar('0'));
+            };
+            return part(c.r) + part(c.g) + part(c.b);
+        };
+        out << QStringLiteral("wash %1\n").arg(hexOf(backgroundWash(canonical)));
+
+        QString stopsText;
+        for (const DitherStop &s : scrollBandStops(canonical)) {
+            if (!stopsText.isEmpty()) {
+                stopsText += QLatin1Char(' ');
+            }
+            stopsText += QStringLiteral("%1:%2")
+                             .arg(s.t, 0, 'f', 3)
+                             .arg(hexOf(s.rgb));
+        }
+        out << QStringLiteral("bandstops %1\n").arg(stopsText);
+
+        for (const int size : {2, 3, 4}) {
+            QString paletteText;
+            for (const DitherColor &c : scrollBandPalette(canonical, size)) {
+                if (!paletteText.isEmpty()) {
+                    paletteText += QLatin1Char(' ');
+                }
+                paletteText += hexOf(c);
+            }
+            out << QStringLiteral("bandpalette %1 %2\n").arg(size).arg(paletteText);
+
+            // ditherStops, not ditherBand: this program has no
+            // QGuiApplication, so it cannot construct a QPixmap.
+            const QImage img = ditherStops(32, 4, scrollBandPalette(canonical, size),
+                                           scrollBandStops(canonical));
+            QString hex;
+            hex.reserve(32 * 4 * 6);
+            for (int y = 0; y < img.height(); ++y) {
+                const QRgb *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+                for (int x = 0; x < img.width(); ++x) {
+                    for (int c = 0; c < 3; ++c) {
+                        const int v = (line[x] >> (16 - 8 * c)) & 0xff;
+                        hex += QString::number(v, 16).rightJustified(2, QChar('0'));
+                    }
+                }
+            }
+            out << QStringLiteral("band %1 32 4 %2\n").arg(size).arg(hex);
+        }
     }
 
     out.flush();

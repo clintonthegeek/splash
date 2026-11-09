@@ -49,7 +49,6 @@ namespace
  * (docs/LAYOUTS.md §4): on near-black an 11% wash of a mid-tone accent is
  * barely there, and the point of an ornament is to be noticed.
  */
-constexpr qreal kWashAlpha = 0.11;
 constexpr qreal kDarkOrnamentBoost = 1.6;
 
 /// The dialog's designed height.  Every type size in the specification is a

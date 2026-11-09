@@ -85,9 +85,9 @@ scan order. The same inputs always produce the same pixels.
 
 ## 3. The palettes
 
-One rule, three sizes: the palette is **`size` evenly spaced levels of the
-`a` → `b` ramp**, in gamma-encoded space — the same ramp the smooth gradient
-had, quantised.
+For a bar that runs straight from `a` to `b`, the palette is **`size` evenly
+spaced levels of that ramp**, in gamma-encoded space — the same ramp the smooth
+gradient had, quantised.
 
 | Size | Palette | Reading |
 |---|---|---|
@@ -96,10 +96,14 @@ had, quantised.
 | 4 | `a`, `mix(a, b, ⅓)`, `mix(a, b, ⅔)`, `b` | four levels of the same ramp |
 
 `mix` is the linear sRGB interpolation, in gamma-encoded space — the same ramp
-a `QLinearGradient` produces between two stops. For the 3-colour palette the
-middle entry is therefore exactly the colour the smooth gradient had at its
-midpoint, and the 3-colour bar is a 3-level quantisation of the 2-colour
-bar's ramp.
+a `QLinearGradient` produces between two stops.
+
+The scroll bar is not a straight ramp, so it uses a different palette: **the
+background colour first, then the scheme's `size` ramp levels**. Its gradient
+runs `background → A → B → A → background` (see [LAYOUTS.md](LAYOUTS.md) §4),
+and a palette without the background entry could only render the band's ends as
+a speckle of the two accents — the opposite of fading into the page. So the band
+is always one colour larger than the knob says.
 
 ### A measurement, not an opinion
 

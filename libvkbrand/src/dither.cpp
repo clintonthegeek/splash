@@ -42,11 +42,18 @@ int chosenToByte(double v)
 QImage ditherRamp(int widthPx, int heightPx, const DitherPalette &palette,
                   const QColor &from, const QColor &to)
 {
+    return ditherStops(widthPx, heightPx, palette,
+                       {{0.0, DitherColor(from)}, {1.0, DitherColor(to)}});
+}
+
+QImage ditherStops(int widthPx, int heightPx, const DitherPalette &palette,
+                   const QList<DitherStop> &stops)
+{
     if (widthPx <= 0 || heightPx <= 0) {
         return QImage();
     }
     QImage out(widthPx, heightPx, QImage::Format_ARGB32);
-    if (palette.isEmpty()) {
+    if (palette.isEmpty() || stops.isEmpty()) {
         out.fill(0);
         return out;
     }
@@ -60,13 +67,25 @@ QImage ditherRamp(int widthPx, int heightPx, const DitherPalette &palette,
         pal.push_back({c.r, c.g, c.b});
     }
 
-    // Per-column target, so the ramp is computed once rather than per row.
+    // Per-column target, so the path is walked once rather than per row.  t
+    // increases with x, so the segment index only ever advances and this stays
+    // linear in the width.
     std::vector<double> target(size_t(widthPx) * 3);
-    for (int x = 0; x < widthPx; ++x) {
-        const double t = widthPx > 1 ? x / double(widthPx - 1) : 0.0;
-        target[size_t(x) * 3 + 0] = from.red() + (to.red() - from.red()) * t;
-        target[size_t(x) * 3 + 1] = from.green() + (to.green() - from.green()) * t;
-        target[size_t(x) * 3 + 2] = from.blue() + (to.blue() - from.blue()) * t;
+    {
+        int index = 0;
+        for (int x = 0; x < widthPx; ++x) {
+            const double t = widthPx > 1 ? x / double(widthPx - 1) : 0.0;
+            while (index + 2 < stops.size() && t > stops.at(index + 1).t) {
+                ++index;
+            }
+            const DitherStop &s0 = stops.at(index);
+            const DitherStop &s1 = stops.at(qMin(index + 1, stops.size() - 1));
+            const double span = s1.t - s0.t;
+            const double u = span > 0.0 ? qBound(0.0, (t - s0.t) / span, 1.0) : 0.0;
+            target[size_t(x) * 3 + 0] = s0.rgb.r + (s1.rgb.r - s0.rgb.r) * u;
+            target[size_t(x) * 3 + 1] = s0.rgb.g + (s1.rgb.g - s0.rgb.g) * u;
+            target[size_t(x) * 3 + 2] = s0.rgb.b + (s1.rgb.b - s0.rgb.b) * u;
+        }
     }
 
     // Two rows of accumulated error.  The current row receives the 7/16 pushed
@@ -167,6 +186,71 @@ QPixmap ditherBar(const Scheme &scheme, int widthPx, int heightPx, int size,
 {
     const QImage img = ditherRamp(widthPx, heightPx, schemePalette(scheme, size),
                                   QColor(scheme.a), QColor(scheme.b));
+    QPixmap pm = QPixmap::fromImage(img);
+    pm.setDevicePixelRatio(devicePixelRatio);
+    return pm;
+}
+
+// --- the scroll bar ---------------------------------------------------------
+
+namespace
+{
+/// `tint` laid over `base` at `alpha`, per channel, gamma-encoded.
+DitherColor over(const DitherColor &base, const DitherColor &tint, qreal alpha)
+{
+    return DitherColor(base.r + (tint.r - base.r) * alpha,
+                       base.g + (tint.g - base.g) * alpha,
+                       base.b + (tint.b - base.b) * alpha);
+}
+
+DitherColor mix(const DitherColor &a, const DitherColor &b, qreal t)
+{
+    return DitherColor(a.r + (b.r - a.r) * t,
+                       a.g + (b.g - a.g) * t,
+                       a.b + (b.b - a.b) * t);
+}
+} // namespace
+
+DitherColor backgroundWash(const Scheme &scheme)
+{
+    const DitherColor a(QColor(scheme.a));
+    const DitherColor b(QColor(scheme.b));
+    const DitherColor paper(QColor(scheme.paper));
+    return over(paper, mix(a, b, 0.5), kWashAlpha);
+}
+
+QList<DitherStop> scrollBandStops(const Scheme &scheme)
+{
+    const DitherColor wash = backgroundWash(scheme);
+    const DitherColor a(QColor(scheme.a));
+    const DitherColor b(QColor(scheme.b));
+    // One swell, not two cycles: see the header for why.
+    return {
+        {0.0, wash},
+        {0.25, a},
+        {0.5, b},
+        {0.75, a},
+        {1.0, wash},
+    };
+}
+
+DitherPalette scrollBandPalette(const Scheme &scheme, int size)
+{
+    DitherPalette palette;
+    // The background first, and not optional: a palette without it could only
+    // render the band's ends as a speckle of the two accents, which is the
+    // opposite of fading into the page.
+    palette.append(backgroundWash(scheme));
+    palette.append(schemePalette(scheme, size));
+    return palette;
+}
+
+QPixmap ditherBand(const Scheme &scheme, int widthPx, int heightPx, int size,
+                   qreal devicePixelRatio)
+{
+    const QImage img = ditherStops(widthPx, heightPx,
+                                   scrollBandPalette(scheme, size),
+                                   scrollBandStops(scheme));
     QPixmap pm = QPixmap::fromImage(img);
     pm.setDevicePixelRatio(devicePixelRatio);
     return pm;

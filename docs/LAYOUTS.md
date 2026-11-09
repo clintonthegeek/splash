@@ -215,18 +215,32 @@ two colours can be seen doing something.
 ### 4.1 What moves
 
 The strip is a **window**, not a gradient. Inside the window, a band twice as
-wide as the window slides from right to left. The band is the `a`→`b` ramp
-twice, one window-width each: `[a→b][a→b]`. The join between them is hard —
-the first ramp ends on `b`, the second begins on `a` — and that seam is
-intended: it is what makes the gesture read as the gradient coming through
-twice rather than as the colour sloshing back and forth.
+wide as the window slides from right to left. The band is **one swell**:
+
+```
+wash ──▶ A ──▶ B ──▶ A ──▶ wash
+```
+
+`A` and `B` are the two brand colours at full strength. `wash` is the colour
+the page's own background has at the band's height — `paper` with the 11%
+accent wash over it, not bare `paper`.
+
+That shape is the whole point. It begins and ends in the colour the page
+already is, so the band *arrives* and *leaves* rather than appearing and being
+cut off. And because it returns to where it started, there is no seam anywhere
+in it.
+
+An earlier version was two identical `A`→`B` cycles laid end to end, which put
+an abrupt `B`-against-`A` edge in the middle of the band. In a dithered strip
+that edge is a fault line: it reads as damage, not rhythm. A single swell makes
+the same "the gradient came through" gesture with no discontinuity to explain.
 
 At the start of the animation the band's right edge is exactly at the window's
-right edge: **the window shows nothing but `paper`**. As it slides, the
-gradient is revealed, sweeps across, and exits to the left, and at the end the
-band's left edge is exactly at the window's left edge and the window shows
-`paper` again. In between, both ramps pass through — the gradient scrolls in
-twice and scrolls out.
+right edge: **the window shows nothing but the background**. As it slides the
+swell is revealed, sweeps across and exits to the left; at the end the band's
+left edge is at the window's left edge and the window shows the background
+again. Because the band is twice the window's width, the window never holds
+more than half the swell at once — the gradient is read by watching it pass.
 
 ### 4.2 The arithmetic
 
@@ -241,8 +255,10 @@ x(s) = w − 3·w·s
 
 At `s = 0`, `x = w`: the band begins at the window's right edge and nothing is
 visible. At `s = 1`, `x = −2w`: the band's right edge is at the window's left
-edge and nothing is visible. The travel is `3w`, which is the band's width plus
-the window's width, which is exactly as far as it has to go.
+edge and nothing is visible. The travel is `3w`, which is the band's width plus the window's width, which
+is exactly as far as it has to go. Mid-animation the band is centred on the
+window, so the window shows the middle `w` of the swell — the `A`→`B`→`A`
+crest.
 
 The band is drawn clipped to the window. Everything outside the window is not
 painted, so the strip never bleeds over the type around it.

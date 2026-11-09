@@ -8,7 +8,8 @@
 
 import { schemeAt, hexToOklch, oklchToHex, contrastRatio, thetaAt, SCHEMES }
   from "../web/palette.js";
-import { ditherBar } from "../web/dither.js";
+import { ditherBar, ditherBand, backgroundWash, scrollBandStops,
+         scrollBandPalette } from "../web/dither.js";
 
 const lines = [];
 
@@ -50,6 +51,26 @@ for (const size of [2, 3, 4]) {
         + rgba[i * 4 + 2].toString(16).padStart(2, "0");
   }
   lines.push(`dither ${size} 24 4 ${hex}`);
+}
+
+// The scroll band: its background colour, its gradient stops, its palette, and
+// the pixels of a 32x4 patch.  This is what the splash screen animates, so it
+// has to be the same on both sides to the last byte.
+{
+  const scheme = schemeAt(0, false);
+  const hex = (rgb) => rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+  lines.push(`wash ${hex(backgroundWash(scheme))}`);
+  lines.push("bandstops " + scrollBandStops(scheme)
+    .map((s) => `${s.t.toFixed(3)}:${hex(s.rgb)}`).join(" "));
+  for (const size of [2, 3, 4]) {
+    lines.push(`bandpalette ${size} ` + scrollBandPalette(scheme, size).map(hex).join(" "));
+    const rgba = ditherBand(32, 4, scheme, size);
+    let px = "";
+    for (let i = 0; i < 32 * 4; i++) {
+      px += hex([rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]]);
+    }
+    lines.push(`band ${size} 32 4 ${px}`);
+  }
 }
 
 process.stdout.write(lines.join("\n") + "\n");

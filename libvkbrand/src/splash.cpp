@@ -54,7 +54,6 @@ QSize designedBox(VkSplashScreen::Layout layout)
  * decision with a contrast floor underneath it, not a way to sneak legibility
  * in through the back door.
  */
-constexpr qreal kWashAlpha = 0.11;
 
 /// The solid accent bars along the top and bottom edges.  A frame that is
 /// heavier at one end is an imbalance nobody can name but everybody can see,
@@ -372,30 +371,18 @@ void VkSplashScreen::buildScrollBand()
         return;
     }
 
-    // The band's composition, in one place.  False is the family's choice:
-    // the `a`->`b` ramp twice, one window-width each.  The join is a hard seam
-    // where the first ends on `b` and the second begins on `a`, and that is
-    // intended — it is what makes the sweep read as the gradient coming
-    // through twice rather than sloshing back and forth.  True is the
-    // seamless alternative, `a`->`b` then `b`->`a`; flipping this one constant
-    // is the whole change if the seam ever reads badly.
-    constexpr bool kBandIsRoundTrip = false;
-
-    const DitherPalette palette = schemePalette(m_scheme, s_ditherPaletteSize);
-    const QImage first = ditherRamp(wDev, hDev, palette,
-                                    QColor(m_scheme.a), QColor(m_scheme.b));
-    const QImage second = kBandIsRoundTrip
-        ? ditherRamp(wDev, hDev, palette, QColor(m_scheme.b), QColor(m_scheme.a))
-        : first;
-
-    QImage composed(wDev * 2, hDev, QImage::Format_ARGB32);
-    {
-        QPainter bandPainter(&composed);
-        bandPainter.drawImage(0, 0, first);
-        bandPainter.drawImage(wDev, 0, second);
+    // One swell, not two cycles: background -> A -> B -> A -> background,
+    // across a band two window-widths wide.  Two cycles put a hard
+    // `B`-against-`A` seam in the middle of the band; a path that returns to
+    // where it started has no seam anywhere, and because its ends are already
+    // the background colour the band arrives and leaves instead of sliding
+    // over the page.  The stops and the palette live in dither.cpp so the
+    // JavaScript port can produce the same pixels.
+    const QPixmap band = ditherBand(m_scheme, wDev * 2, hDev,
+                                     s_ditherPaletteSize, dpr);
+    if (band.isNull()) {
+        return;
     }
-    QPixmap band = QPixmap::fromImage(composed);
-    band.setDevicePixelRatio(dpr);
     m_scrollBand = band;
     m_scrollBandLogical = QSizeF(2.0 * window.width(), window.height());
 }

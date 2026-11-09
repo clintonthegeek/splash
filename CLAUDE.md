@@ -44,8 +44,11 @@ docs/                DESIGN.md PALETTE.md ICONS.md open-questions.md
   the application will take, so it does not claim to. It is up for a minimum of
   two seconds, or until the application is ready, whichever is later.
   `showMessage()` still works for an application that has something real to say.
-- **The only moving part is the scroll bar.** A dithered band sweeps through a
-  window beneath the name, twice, empty at both ends. Everything else is still.
+- **The only moving part is the scroll bar.** A dithered band swells
+  `background → A → B → A → background` through a window beneath the name. One
+  swell, not two cycles: two cycles put a hard `B`-against-`A` seam in the
+  middle of a dithered band, which reads as damage. Its ends are the page's own
+  wash colour, so it arrives and leaves instead of appearing.
 - **Icons: bundle Breeze on Windows/macOS, defer to the platform on Linux.**
   Licence reasoning and the redistribution obligations are in `docs/ICONS.md`.
 

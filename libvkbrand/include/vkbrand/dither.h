@@ -64,6 +64,28 @@ using DitherPalette = QList<DitherColor>;
 QImage ditherRamp(int widthPx, int heightPx, const DitherPalette &palette,
                   const QColor &from, const QColor &to);
 
+/** One colour on a piecewise-linear path.  `t` is 0..1 along the bar. */
+struct DitherStop
+{
+    qreal t = 0.0;
+    DitherColor rgb;
+};
+
+/**
+ * Floyd-Steinberg error diffusion of a piecewise-linear colour path.
+ *
+ * The stops are joined by straight lines in gamma-encoded sRGB, so a path that
+ * returns to where it started has no seam anywhere in it.  That is what the
+ * scroll band needs: a two-stop ramp could only produce
+ * background -> A -> B -> A -> background as two ramps butted together, with a
+ * hard edge in the middle.
+ *
+ * The stops must be in ascending `t`; the first should start at 0 and the last
+ * should end at 1.
+ */
+QImage ditherStops(int widthPx, int heightPx, const DitherPalette &palette,
+                   const QList<DitherStop> &stops);
+
 /**
  * The palette a bar is dithered from, for a given number of colours.
  *
@@ -86,5 +108,41 @@ DitherPalette schemePalette(const Scheme &scheme, int size);
  */
 QPixmap ditherBar(const Scheme &scheme, int widthPx, int heightPx, int size,
                   qreal devicePixelRatio);
+
+// --- the scroll bar ---------------------------------------------------------
+
+/// How much accent is laid over `paper` to warm the background.  Here rather
+/// than in the splash widget because the scroll band's ends have to be this
+/// exact colour, or the band pops into view instead of arriving.
+constexpr qreal kWashAlpha = 0.11;
+
+/**
+ * The colour the splash's background is at the point the band sits on: the 45°
+ * wash of the two accents over `paper`, sampled at its midpoint.  The band
+ * starts and ends in it, so it leaves and re-enters the page without an edge.
+ */
+DitherColor backgroundWash(const Scheme &scheme);
+
+/**
+ * The scroll band's gradient: background -> A -> B -> A -> background.
+ *
+ * One swell, not two cycles.  Two cycles put an abrupt B-against-A seam in the
+ * middle of the band; a path that returns to where it started has no seam
+ * anywhere, and its ends are already the background colour, so the band fades
+ * in and out of the splash rather than sliding over it.
+ */
+QList<DitherStop> scrollBandStops(const Scheme &scheme);
+
+/**
+ * The palette the scroll band is dithered from: the background colour, then
+ * the scheme's `size` ramp levels.  The background entry is not optional - a
+ * palette without it could only render the band's ends as a speckle of the two
+ * accents, which is the opposite of fading into the page.
+ */
+DitherPalette scrollBandPalette(const Scheme &scheme, int size);
+
+/** The band, rasterised at device resolution. */
+QPixmap ditherBand(const Scheme &scheme, int widthPx, int heightPx, int size,
+                   qreal devicePixelRatio);
 
 } // namespace VkBrand

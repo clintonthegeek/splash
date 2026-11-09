@@ -429,8 +429,9 @@
     const w = Math.max(1, Math.round(Math.round(box.width * 0.38) * dpr));
     const h = Math.max(1, Math.round(Math.max(4, Math.round(box.height * 0.014)) * dpr));
 
-    // The band is two identical a->b ramps, so it is twice the window wide.
-    const band = engine.ditherBarDataUrl(w * 2, h, scheme, size);
+    // The band is one background -> A -> B -> A -> background swell across two
+    // window-widths, so it has no seam and its ends match the page.
+    const band = engine.ditherBandDataUrl(w * 2, h, scheme, size);
     windowEl.style.backgroundImage = "url(" + band + ")";
     windowEl.style.backgroundSize = (w * 2) + "px " + h + "px";
     // Progress 0.5: x = w - 3w(0.5) = -w/2.
