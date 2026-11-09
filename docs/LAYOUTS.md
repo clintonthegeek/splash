@@ -47,13 +47,36 @@ Every layout has, in some arrangement:
 - **The version line**, optional, `version · build`, `ink` at 78%.
 - **A status message**, optional, anchored to the bottom so that messages of
   different heights do not move the rest of the screen.
-- **A dithered rule**, in the arrangement's place. Always at full accent
-  strength. See [DITHER.md](DITHER.md).
-- **A progress bar**, optional, along the bottom edge: track `plate`, fill `a`.
-- **A hairline** of dithered accent along the top edge, full bleed.
+- **The scroll bar**, a dithered strip directly beneath the application name.
+  It is the only moving thing on the screen; see §4.
+- **A solid bar** along the top edge and a matching one along the bottom edge,
+  both in `a` at full strength. See §2.1.
 - **The background**: `paper`, with a 45° wash of `a` into `b` at 11% over it.
 
-The background wash stays smooth. Only the rules are dithered.
+The background wash stays smooth. Only the scroll bar is dithered.
+
+### 2.1 The frame
+
+A solid bar of `a`, `max(4px, 1.8% of H)` tall, full bleed, along the top edge
+and the same along the bottom. They are identical on purpose: they are the
+frame the composition sits inside, and a frame that is heavier at one end is
+an imbalance nobody can name but everybody can see.
+
+They are **solid**, not dithered. The dither belongs to the one element that
+moves.
+
+### 2.2 There is no progress bar
+
+The splash screen does not know how long the application will take, because
+nobody does. A progress bar that fills on a timer, or a status line that
+says "Loading calendars… 62%" when nothing is at 62%, is a lie told to the
+user in the first two seconds of using the software.
+
+So: no progress bar, and no invented status. The splash is a fixed brand
+moment — **2 seconds** by default — and it goes away when the application is
+ready, or at two seconds, whichever is later. An application that genuinely
+has something to report can still call `showMessage()`; nothing is invented
+for it.
 
 ## 3. The layouts
 
@@ -180,7 +203,75 @@ Small. The lockup and a single line of type.
 No tagline, no rule, no version on its own line. The version sits after the
 name, separated by a middle dot.
 
-## 4. Ornaments
+## 4. The scroll bar
+
+One dithered strip, directly beneath the application name, and it moves.
+
+It is the only moving thing on the splash screen. It exists because a splash
+with nothing moving in it looks like a window that has failed to appear, and
+because the mark is made of two colours and this is the one place where those
+two colours can be seen doing something.
+
+### 4.1 What moves
+
+The strip is a **window**, not a gradient. Inside the window, a band twice as
+wide as the window slides from right to left. The band is the `a`→`b` ramp
+twice, one window-width each: `[a→b][a→b]`. The join between them is hard —
+the first ramp ends on `b`, the second begins on `a` — and that seam is
+intended: it is what makes the gesture read as the gradient coming through
+twice rather than as the colour sloshing back and forth.
+
+At the start of the animation the band's right edge is exactly at the window's
+right edge: **the window shows nothing but `paper`**. As it slides, the
+gradient is revealed, sweeps across, and exits to the left, and at the end the
+band's left edge is exactly at the window's left edge and the window shows
+`paper` again. In between, both ramps pass through — the gradient scrolls in
+twice and scrolls out.
+
+### 4.2 The arithmetic
+
+Let the window be `w` wide and let `s` be eased progress, 0 at the start of
+the animation and 1 at the end (`s = t²(3 − 2t)`, so it starts and stops
+gently rather than snapping). The band's left edge, relative to the window's
+left edge, is:
+
+```
+x(s) = w − 3·w·s
+```
+
+At `s = 0`, `x = w`: the band begins at the window's right edge and nothing is
+visible. At `s = 1`, `x = −2w`: the band's right edge is at the window's left
+edge and nothing is visible. The travel is `3w`, which is the band's width plus
+the window's width, which is exactly as far as it has to go.
+
+The band is drawn clipped to the window. Everything outside the window is not
+painted, so the strip never bleeds over the type around it.
+
+### 4.3 Timing
+
+The animation runs once, from the moment the splash is shown, and lasts the
+splash's minimum duration — **2 seconds** by default. It does not loop: a
+second pass would draw the eye a second time, and the screen is only up for
+two seconds.
+
+If the application takes longer than the animation, the window simply stays
+`paper`. That is the correct resting state: the bar is decoration, and
+decoration that has finished should stop.
+
+### 4.4 Size
+
+| Layout | Window width | Height |
+|---|---|---|
+| `Standard` | 38% of W | `max(4px, 1.4% of H)` |
+| `Banner` | 26% of the right column | `max(3px, 1.4% of H)` |
+| `Stack` | 52% of W | `max(4px, 1.4% of H)` |
+| `Hero` | 22% of W | `max(4px, 1.4% of H)` |
+| `Compact` | 40% of W | `max(3px, 1.3% of H)` |
+
+It sits beneath the name with a gap of `1.8% of H`, and the tagline follows
+`2.6% of H` below it.
+
+## 5. Ornaments
 
 An ornament is a shape drawn **behind** the content, in the accent colour at
 low opacity, or in the accent gradient. It is never in the way of the type and
@@ -213,7 +304,7 @@ In dark mode the ornaments are drawn at 1.6 times the opacity: on near-black
 a 6% wash of a mid-tone accent is barely there, and the point of an ornament
 is to be noticed without being read.
 
-## 5. Dark mode
+## 6. Dark mode
 
 Every layout and every ornament has to work in both polarities, and the
 switch is the scheme, not a second set of rules.
@@ -229,7 +320,7 @@ switch is the scheme, not a second set of rules.
 
 There is no third case. If a layout needs one, the layout is wrong.
 
-## 6. Choosing a layout in an application
+## 7. Choosing a layout in an application
 
 ```cpp
 auto *splash = new VkBrand::VkSplashScreen(info);
@@ -244,7 +335,7 @@ layout scales to it, but it should not: these sizes are the ones the family
 uses, and a splash that is 480 × 300 on one machine and 517 × 311 on another
 is a splash that has been designed twice.
 
-## 7. What this is not
+## 8. What this is not
 
 - The splash is not a place for a picture, a quote, a tip, or a feature list.
   It is on screen for a second and a half.

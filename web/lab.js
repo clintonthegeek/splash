@@ -407,46 +407,35 @@
     node.style.setProperty("--wash-b", mixHex(scheme.paper, scheme.b, SPLASH_WASH_ALPHA));
   }
 
-  /** One dithered bar, as a PNG data URL, at device resolution.
+  /** Paint the splash card's scroll window.
    *
-   *  The bar is the same pixels the Qt side draws: web/dither.js is the
-   *  reference implementation, and tools/check-parity.sh proves the C++ port
-   *  agrees with it.  Sizing is in device pixels, because a dither made of
-   *  2x2 blocks of CSS pixel is not a dither. */
-  function ditherBarUrl(engine, scheme, widthPx, heightPx, size) {
-    if (widthPx <= 0 || heightPx <= 0) return "none";
-    return engine.ditherBarDataUrl(widthPx, heightPx, scheme, size);
-  }
-
-  /** Paint both accent rules of one splash card as dithered bars. */
-  function paintDitheredBars(engine, node, scheme, size) {
+   *  The Qt side animates a band through a window: at the start and end the
+   *  window shows nothing but paper, and in between the band sweeps through.
+   *  A still frame of that is a frame, so this shows the window caught
+   *  mid-sweep.  Scroll progress 0.5 puts the band's left edge at
+   *  w - 3w/2 = -w/2, i.e. the second half of the band fills the window. */
+  function paintScrollBar(engine, node, scheme, size) {
     const dpr = window.devicePixelRatio || 1;
     const box = node.getBoundingClientRect();
     if (!box.width) return;
 
-    const topRule = node.querySelector(".splash__top-rule");
-    const shortRule = node.querySelector(".splash__rule");
-    if (!topRule || !shortRule) return;
+    const windowEl = node.querySelector(".splash__scroll");
+    if (!windowEl) return;
 
-    // The measurements are libvkbrand/src/splash.cpp's: the hairline is
-    // max(3px, 1.6% of the height) and runs the full width; the short rule is
-    // 24% of the width by max(2px, 0.85% of the height).
-    //
-    // Every dimension is rounded to a whole device pixel.  A fractional one
-    // would make the pixel buffer a length that is not a multiple of four, and
-    // ImageData would refuse it - and a half device pixel is not a thing a
-    // dither can be made of anyway.
-    const topH = Math.max(1, Math.round(Math.max(3, Math.round(box.height * 0.016)) * dpr));
-    const topW = Math.max(1, Math.round(Math.round(box.width) * dpr));
-    topRule.style.backgroundImage = "url(" + ditherBarUrl(engine, scheme, topW, topH, size) + ")";
-    topRule.style.backgroundSize = "100% " + topH + "px";
-    topRule.style.imageRendering = "pixelated";
+    // libvkbrand/src/splash.cpp: the window is 38% of the width by
+    // max(4px, 1.4% of the height).  Every dimension is rounded to a whole
+    // device pixel: ImageData refuses a buffer whose length is not a multiple
+    // of four, and a half device pixel cannot hold a dot anyway.
+    const w = Math.max(1, Math.round(Math.round(box.width * 0.38) * dpr));
+    const h = Math.max(1, Math.round(Math.max(4, Math.round(box.height * 0.014)) * dpr));
 
-    const shortW = Math.max(1, Math.round(Math.round(box.width * 0.24) * dpr));
-    const shortH = Math.max(1, Math.round(Math.max(2, Math.round(box.height * 0.0085)) * dpr));
-    shortRule.style.backgroundImage = "url(" + ditherBarUrl(engine, scheme, shortW, shortH, size) + ")";
-    shortRule.style.backgroundSize = shortW + "px " + shortH + "px";
-    shortRule.style.imageRendering = "pixelated";
+    // The band is two identical a->b ramps, so it is twice the window wide.
+    const band = engine.ditherBarDataUrl(w * 2, h, scheme, size);
+    windowEl.style.backgroundImage = "url(" + band + ")";
+    windowEl.style.backgroundSize = (w * 2) + "px " + h + "px";
+    // Progress 0.5: x = w - 3w(0.5) = -w/2.
+    windowEl.style.backgroundPosition = Math.round(-w / 2) + "px 0px";
+    windowEl.style.imageRendering = "pixelated";
   }
 
   function initSplash(engine) {
@@ -483,8 +472,8 @@
       themeSplashScreen(lightScreen, light);
       darkLockup.recolour(dark);
       lightLockup.recolour(light);
-      paintDitheredBars(engine, darkScreen, dark, size);
-      paintDitheredBars(engine, lightScreen, light, size);
+      paintScrollBar(engine, darkScreen, dark, size);
+      paintScrollBar(engine, lightScreen, light, size);
     }
 
     function applyApp() {

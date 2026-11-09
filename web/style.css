@@ -406,19 +406,19 @@ main {
   background-image: linear-gradient(to bottom right, var(--wash-a), var(--wash-b));
 }
 
-/* Full-strength accent, where it is a line rather than a field.  The
- * background-image is a dither, painted by web/dither.js and set from
- * lab.js; the gradient here is only what is shown before the first paint. */
-.splash__top-rule {
+/* The frame: a solid accent bar at the top and an identical one at the
+ * bottom.  Solid, not dithered - the dither belongs to the element that
+ * moves.  They are the same weight on purpose: a frame heavier at one end is
+ * an imbalance nobody can name but everybody can see. */
+.splash__frame {
   position: absolute;
   left: 0;
   right: 0;
-  top: 0;
-  height: max(3px, 1.6cqh);
+  height: max(4px, 1.8cqh);
   background-color: var(--a);
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
 }
+.splash__frame--top { top: 0; }
+.splash__frame--bottom { bottom: 0; }
 
 .splash__content {
   position: absolute;
@@ -437,17 +437,21 @@ main {
 
 .splash__lockup { width: min(83cqw, 66cqw); }
 
-.splash__rule {
-  margin-top: 4.2cqh;
-  width: 24cqw;
-  height: max(2px, 0.85cqh);
-  background-color: var(--a);
+/* The scroll bar: a window, not a gradient.  The dithered band inside it is
+ * painted from web/dither.js at device resolution; here the window is caught
+ * mid-sweep, which is the frame a screenshot of an animation should be. */
+.splash__scroll {
+  margin-top: 1.8cqh;
+  width: 38cqw;
+  height: max(4px, 1.4cqh);
   background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
   image-rendering: pixelated;
 }
 
 .splash__app {
-  margin: 4.2cqh 0 0;
+  margin: 2.6cqh 0 0;
   font-size: 9.3cqh;
   font-weight: 600;
   line-height: 1.2;
@@ -471,41 +475,6 @@ main {
   line-height: 1.2;
   opacity: 0.78;
   text-align: center;
-}
-
-.splash__status {
-  position: absolute;
-  left: 8.5cqw;
-  right: 8.5cqw;
-  /* bar + 5% of the height + one meta line: exactly where splash.cpp anchors
-   * the status text so it cannot collide with the bar. */
-  bottom: calc(max(3px, 1.2cqh) + 5cqh + 4.5cqh);
-  margin: 0;
-  font-size: 4cqh;
-  line-height: 1.2;
-  opacity: 0.9;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.splash__progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: max(3px, 1.2cqh);
-  /* Track in plate, fill in a: on a paper background these are the two colours
-   * that are meant to be looked at rather than read. */
-  background: var(--plate);
-}
-
-.splash__progress-fill {
-  display: block;
-  height: 100%;
-  width: 62%;
-  background: var(--a);
 }
 
 /* --- 4. contrast report -------------------------------------------------- */

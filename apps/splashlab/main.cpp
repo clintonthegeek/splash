@@ -1,6 +1,6 @@
 // splashlab — a bench for judging the splash screen.
 //
-//   splashlab [--scheme <key>] [--dark] [--no-anim]
+//   splashlab [--scheme <key>] [--dark] [--no-anim] [--scroll-progress <0..1>]
 //   splashlab --shot <directory>   every layout, both grounds, every ornament
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -52,11 +52,16 @@ int main(int argc, char **argv)
         QStringLiteral("shot"),
         QStringLiteral("Write the window and a splash per layout per scheme to this directory, then exit."),
         QStringLiteral("directory"));
+    const QCommandLineOption scrollOption(
+        QStringLiteral("scroll-progress"),
+        QStringLiteral("Pin the scroll band at this eased progress (0..1) in --shot stills. Default 0.5."),
+        QStringLiteral("value"));
     parser.addOption(schemeOption);
     parser.addOption(darkOption);
     parser.addOption(noAnimOption);
     parser.addOption(ditherOption);
     parser.addOption(shotOption);
+    parser.addOption(scrollOption);
     parser.process(app);
 
     // One number for the whole family, so the three palettes can be rendered
@@ -80,8 +85,17 @@ int main(int argc, char **argv)
         // --shot has to work with no display and no user, so nothing may wait
         // on the event loop: the window is grabbed and every splash is
         // rendered to a pixmap straight away.
+        qreal scrollProgress = 0.5;
+        if (parser.isSet(scrollOption)) {
+            bool ok = false;
+            const qreal value = parser.value(scrollOption).toDouble(&ok);
+            if (ok) {
+                scrollProgress = qBound(0.0, value, 1.0);
+            }
+        }
         QTextStream out(stdout);
-        const QStringList files = window.renderShots(parser.value(shotOption), dark, schemeKey);
+        const QStringList files = window.renderShots(parser.value(shotOption), dark,
+                                                     schemeKey, scrollProgress);
         for (const QString &file : files) {
             out << file << Qt::endl;
         }

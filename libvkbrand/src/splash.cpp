@@ -17,6 +17,7 @@
 #include <QPropertyAnimation>
 #include <QResizeEvent>
 #include <QScreen>
+#include <QTimer>
 
 namespace VkBrand
 {
@@ -55,8 +56,10 @@ QSize designedBox(VkSplashScreen::Layout layout)
  */
 constexpr qreal kWashAlpha = 0.11;
 
-/// Hairline of full-strength accent along the top edge.
-constexpr qreal kTopRuleFraction = 0.016;
+/// The solid accent bars along the top and bottom edges.  A frame that is
+/// heavier at one end is an imbalance nobody can name but everybody can see,
+/// so both edges use this one number.
+constexpr qreal kFrameFraction = 0.018;
 
 /// The logo template is 183.3599 x 38.3377, i.e. this much wider than tall.
 constexpr qreal kLockupAspect = 183.3599 / 38.3377;
@@ -115,6 +118,26 @@ VkSplashScreen::VkSplashScreen(const AppInfo &info, QWidget *parent)
     m_opacity->setDuration(kFadeMs);
     m_opacity->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_opacity, &QPropertyAnimation::finished, this, &VkSplashScreen::onFadeFinished);
+
+    // One shot, not a loop: a second pass would draw the eye a second time,
+    // and the screen is only up for two seconds.  The easing is smoothstep,
+    // t^2(3 - 2t); as a cubic Bezier that is the segment with control points
+    // (1/3, 0) and (2/3, 1), so the animation drives the property directly and
+    // the paint code reads the eased value without easing it a second time.
+    QEasingCurve scrollEasing(QEasingCurve::BezierSpline);
+    scrollEasing.addCubicBezierSegment(QPointF(1.0 / 3.0, 0.0),
+                                       QPointF(2.0 / 3.0, 1.0),
+                                       QPointF(1.0, 1.0));
+    m_scroll = new QPropertyAnimation(this, "scrollProgress", this);
+    m_scroll->setStartValue(0.0);
+    m_scroll->setEndValue(1.0);
+    m_scroll->setEasingCurve(scrollEasing);
+
+    // A single shot that honours a deferred exit.  It is started only when
+    // something asks to close before the minimum duration has elapsed.
+    m_minimumTimer = new QTimer(this);
+    m_minimumTimer->setSingleShot(true);
+    connect(m_minimumTimer, &QTimer::timeout, this, &VkSplashScreen::onMinimumElapsed);
 
     // The base constructor calls setPixmap() with a null pixmap, which resizes
     // the window to 0x0 and parks its top-left corner on the centre of the
@@ -211,33 +234,40 @@ bool VkSplashScreen::isDark() const
     return m_dark;
 }
 
-void VkSplashScreen::setShowProgress(bool on)
+void VkSplashScreen::setMinimumDuration(int ms)
 {
-    if (m_showProgress == on) {
+    const int clamped = qMax(0, ms);
+    if (clamped == m_minimumDurationMs) {
         return;
     }
-    m_showProgress = on;
-    rebuild();
+    m_minimumDurationMs = clamped;
+    // Before the first show the duration is just a number the constructor's
+    // animation will pick up; afterwards the animation owns its own clock and
+    // is not restarted, because a splash that has already begun its one shot
+    // should not stutter because a caller changed its mind about the length.
+    if (!m_everShown && m_scroll) {
+        m_scroll->setDuration(m_minimumDurationMs);
+    }
 }
 
-bool VkSplashScreen::showsProgress() const
+int VkSplashScreen::minimumDuration() const
 {
-    return m_showProgress;
+    return m_minimumDurationMs;
 }
 
-void VkSplashScreen::setProgress(int percent)
+qreal VkSplashScreen::scrollProgress() const
 {
-    const int clamped = qBound(0, percent, 100);
-    if (clamped == m_progress) {
+    return m_scrollProgress;
+}
+
+void VkSplashScreen::setScrollProgress(qreal progress)
+{
+    const qreal clamped = qBound(0.0, progress, 1.0);
+    if (qFuzzyCompare(clamped, m_scrollProgress)) {
         return;
     }
-    m_progress = clamped;
+    m_scrollProgress = clamped;
     update();
-}
-
-int VkSplashScreen::progress() const
-{
-    return m_progress;
 }
 
 Scheme VkSplashScreen::scheme() const
@@ -324,31 +354,83 @@ int VkSplashScreen::ditherPaletteSize()
     return s_ditherPaletteSize;
 }
 
-void VkSplashScreen::drawDitherBar(QPainter *painter, const QRectF &where) const
+void VkSplashScreen::buildScrollBand()
 {
-    if (where.isEmpty()) {
+    m_scrollBand = QPixmap();
+    m_scrollBandLogical = QSizeF();
+    m_scrollBandPalette = s_ditherPaletteSize;
+
+    const QSizeF window = m_geometry.scroll.size();
+    if (window.isEmpty()) {
         return;
     }
 
-    // The bar is computed at device resolution and drawn at its layout
-    // rectangle with the device pixel ratio set on the pixmap, so a HiDPI
-    // screen gets single-device-pixel dots.  A dither made of 2x2
-    // logical-pixel blocks is not a dither.
     const qreal dpr = qreal(qApp->devicePixelRatio());
-    const int x = qRound(where.left() * dpr);
-    const int y = qRound(where.top() * dpr);
-    const int w = qRound(where.width() * dpr);
-    const int h = qRound(where.height() * dpr);
-    if (w <= 0 || h <= 0) {
+    const int wDev = qRound(window.width() * dpr);
+    const int hDev = qRound(window.height() * dpr);
+    if (wDev <= 0 || hDev <= 0) {
         return;
     }
 
-    const QPixmap bar = ditherBar(m_scheme, w, h, s_ditherPaletteSize, dpr);
-    // The source rectangle is in the pixmap's logical coordinates, which is
-    // what the device pixel ratio has already divided out: the bar's logical
-    // size is the layout rectangle's size, not its device size.
-    painter->drawPixmap(QRectF(x / dpr, y / dpr, w / dpr, h / dpr), bar,
-                        QRectF(0, 0, w / dpr, h / dpr));
+    // The band's composition, in one place.  False is the family's choice:
+    // the `a`->`b` ramp twice, one window-width each.  The join is a hard seam
+    // where the first ends on `b` and the second begins on `a`, and that is
+    // intended — it is what makes the sweep read as the gradient coming
+    // through twice rather than sloshing back and forth.  True is the
+    // seamless alternative, `a`->`b` then `b`->`a`; flipping this one constant
+    // is the whole change if the seam ever reads badly.
+    constexpr bool kBandIsRoundTrip = false;
+
+    const DitherPalette palette = schemePalette(m_scheme, s_ditherPaletteSize);
+    const QImage first = ditherRamp(wDev, hDev, palette,
+                                    QColor(m_scheme.a), QColor(m_scheme.b));
+    const QImage second = kBandIsRoundTrip
+        ? ditherRamp(wDev, hDev, palette, QColor(m_scheme.b), QColor(m_scheme.a))
+        : first;
+
+    QImage composed(wDev * 2, hDev, QImage::Format_ARGB32);
+    {
+        QPainter bandPainter(&composed);
+        bandPainter.drawImage(0, 0, first);
+        bandPainter.drawImage(wDev, 0, second);
+    }
+    QPixmap band = QPixmap::fromImage(composed);
+    band.setDevicePixelRatio(dpr);
+    m_scrollBand = band;
+    m_scrollBandLogical = QSizeF(2.0 * window.width(), window.height());
+}
+
+void VkSplashScreen::drawScrollBar(QPainter *painter)
+{
+    const QRectF &window = m_geometry.scroll;
+    if (window.isEmpty()) {
+        return;
+    }
+    // The palette size is process-wide and can be changed after a splash
+    // exists; regenerating here keeps that one static honest rather than
+    // making every already-constructed splash stale.  The normal path is the
+    // cache: rebuild() fills it, and only the clip and the offset change per
+    // frame.
+    if (m_scrollBand.isNull() || m_scrollBandPalette != s_ditherPaletteSize) {
+        buildScrollBand();
+    }
+    if (m_scrollBand.isNull()) {
+        return;
+    }
+
+    // The band is two window-widths wide and starts at x = w - 3ws relative to
+    // the window.  At s = 0 its right edge is on the window's right edge and
+    // at s = 1 its left edge is on the window's left edge, so both ends show
+    // nothing but paper.  Clipping is what keeps it off the type: the band is
+    // deliberately wider than the window it is seen through.
+    const qreal x = window.width() - 3.0 * window.width() * m_scrollProgress;
+    const QRectF band(window.left() + x, window.top(),
+                      2.0 * window.width(), window.height());
+
+    painter->save();
+    painter->setClipRect(window, Qt::IntersectClip);
+    painter->drawPixmap(band, m_scrollBand, QRectF(QPointF(), m_scrollBandLogical));
+    painter->restore();
 }
 
 VkSplashScreen::Geometry VkSplashScreen::computeGeometry() const
@@ -361,7 +443,6 @@ VkSplashScreen::Geometry VkSplashScreen::computeGeometry() const
     out.taglineFont = uiFont(H * 0.043);
     out.metaFont = uiFont(H * 0.037);
     out.messageFont = uiFont(H * 0.040);
-    out.barHeight = m_showProgress ? qMax(3.0, H * 0.012) : 0.0;
 
     const QFontMetricsF fmName(out.nameFont);
     const QFontMetricsF fmTagline(out.taglineFont);
@@ -371,17 +452,25 @@ VkSplashScreen::Geometry VkSplashScreen::computeGeometry() const
     const qreal hTagline = m_info.tagline.isEmpty() ? 0.0 : fmTagline.height();
     const qreal hMeta = fmMeta.height();
 
-    const qreal ruleH = qMax(2.0, H * 0.0085);
-
-    out.topRule = QRectF(0, 0, W, qMax(3.0, H * kTopRuleFraction));
-    // The content area sits under the hairline and stops above the progress
-    // bar, so every layout composes inside the same band between them.
-    const qreal y0 = out.topRule.height() + H * 0.01;
-    const qreal y1 = H - out.barHeight - H * 0.01;
+    // The frame is the same weight at both edges.  A frame that is heavier at
+    // one end is an imbalance nobody can name but everybody can see, and the
+    // composition lives inside the two bars rather than between one bar and
+    // the edge of the screen.
+    const qreal frameH = qMax(4.0, H * kFrameFraction);
+    out.topFrame = QRectF(0, 0, W, frameH);
+    out.bottomFrame = QRectF(0, H - frameH, W, frameH);
+    const qreal y0 = frameH + H * 0.01;
+    const qreal y1 = H - frameH - H * 0.01;
 
     // The status line is anchored to the bottom in every layout, so messages
     // of different heights never move the composition above them.
     out.message = QRectF(W * 0.085, y1 - fmMeta.height(), W * 0.83, fmMeta.height());
+
+    // The scroll window's gaps, one pair of numbers for the whole family: it
+    // sits 1.8% of H beneath the name, and the tagline follows 2.6% of H
+    // below it.  §4.4 is the arithmetic the window itself obeys.
+    const qreal gapScroll = H * 0.018;
+    const qreal gapTagline = H * 0.026;
 
     switch (m_layoutKind) {
     case Layout::Standard: {
@@ -389,15 +478,16 @@ VkSplashScreen::Geometry VkSplashScreen::computeGeometry() const
         const qreal lockupW = qMin(W - 2 * padX, W * 0.66);
         const qreal lockupH = lockupW / kLockupAspect;
 
-        // Gaps are §3's fractions of H: 4.2% above and below the rule, 2.6%
-        // between name and tagline, 2.0% between tagline and version.
+        // The static rule that used to sit above the name is gone; the scroll
+        // bar takes the type column.  4.2% of H separates the mark from the
+        // name, and 2.0% of H the version from the tagline.
         const qreal gapLockup = H * 0.042;
-        const qreal gapRule = H * 0.042;
-        const qreal gapName = H * 0.026;
         const qreal gapMeta = H * 0.020;
+        const qreal scrollW = W * 0.38;
+        const qreal scrollH = qMax(4.0, H * 0.014);
 
-        const qreal contentH = lockupH + ruleH + hName + hTagline + hMeta
-            + gapLockup + gapRule + gapName + gapMeta;
+        const qreal contentH = lockupH + gapLockup + hName + gapScroll + scrollH
+            + (hTagline > 0.0 ? gapTagline + hTagline : 0.0) + gapMeta + hMeta;
         // Optical centring: a lockup balanced on the mathematical centre sits
         // low, because the two small lines of type beneath it carry more
         // weight than the mark above it.  A small upward bias is the usual
@@ -407,30 +497,32 @@ VkSplashScreen::Geometry VkSplashScreen::computeGeometry() const
         qreal y = top;
         out.lockup = QRectF((W - lockupW) / 2.0, y, lockupW, lockupH);
         y += lockupH + gapLockup;
-        const qreal ruleW = W * 0.24;
-        out.rule = QRectF((W - ruleW) / 2.0, y, ruleW, ruleH);
-        y += ruleH + gapRule;
         out.name = QRectF(padX, y, W - 2 * padX, hName);
-        y += hName + gapName;
-        out.tagline = QRectF(padX, y, W - 2 * padX, hTagline);
-        y += hTagline + gapMeta;
+        y += hName + gapScroll;
+        out.scroll = QRectF((W - scrollW) / 2.0, y, scrollW, scrollH);
+        y += scrollH;
+        if (hTagline > 0.0) {
+            y += gapTagline;
+            out.tagline = QRectF(padX, y, W - 2 * padX, hTagline);
+            y += hTagline;
+        }
+        y += gapMeta;
         out.meta = QRectF(padX, y, W - 2 * padX, hMeta);
         break;
     }
 
     case Layout::Banner: {
-        // Left column holds the mark, right column the type; the vertical
-        // rule is the same dithered bar turned on its side, standing in the
-        // gap between the 34% and 40% marks where no column lays claim.
+        // Left column holds the mark, right column the type.  With the
+        // vertical rule gone, the whitespace between the columns does the
+        // separating; the scroll window lives under the name on the type
+        // column's left edge.  The window is 26% of that column, not of the
+        // screen.
         out.typeAlign = Qt::AlignLeft;
         const qreal lockupW = W * 0.34 * 0.78;
         const qreal lockupH = lockupW / kLockupAspect;
         out.lockup = QRectF((W * 0.34 - lockupW) / 2.0,
                             (y0 + y1 - lockupH) / 2.0, lockupW, lockupH);
-        const qreal ruleW = W * 0.014;
-        out.rule = QRectF(W * 0.37 - ruleW / 2.0, y0, ruleW, y1 - y0);
 
-        const qreal gapName = H * 0.026;
         const qreal gapMeta = H * 0.020;
         const qreal textX = W * 0.46;
         const qreal textW = W - textX - W * 0.06;
@@ -443,31 +535,37 @@ VkSplashScreen::Geometry VkSplashScreen::computeGeometry() const
         const qreal nH = m_info.name.isEmpty() ? 0.0 : fmN.height();
         const qreal tH = m_info.tagline.isEmpty() ? 0.0 : fmT.height();
         const qreal hM = fmM.height();
-        const qreal stack = nH + gapName + tH + gapMeta + hM;
+        const qreal scrollW = textW * 0.26;
+        const qreal scrollH = qMax(3.0, H * 0.014);
+        const qreal stack = nH + gapScroll + scrollH
+            + (tH > 0.0 ? gapTagline + tH : 0.0) + gapMeta + hM;
         qreal y = y0 + ((y1 - y0) - stack) / 2.0;
         out.name = QRectF(textX, y, textW, nH);
-        y += nH + gapName;
-        out.tagline = QRectF(textX, y, textW, tH);
-        y += tH + gapMeta;
+        y += nH + gapScroll;
+        out.scroll = QRectF(textX, y, scrollW, scrollH);
+        y += scrollH;
+        if (tH > 0.0) {
+            y += gapTagline;
+            out.tagline = QRectF(textX, y, textW, tH);
+            y += tH;
+        }
+        y += gapMeta;
         out.meta = QRectF(textX, y, textW, hM);
         break;
     }
 
     case Layout::Stack: {
-        // The strip runs down the left edge, dithered top to bottom, so the
-        // tall shape carries a vertical accent the horizontal layouts get
-        // from the rule under the lockup.
-        const qreal stripW = W * 0.014;
-        out.strip = QRectF(0, y0, stripW, y1 - y0);
-
+        // The vertical dithered strip is gone: the scroll bar is the only
+        // dithered thing on the screen, and a second one on the left edge
+        // would compete with it rather than frame the shape.
         const qreal padX = W * 0.06;
-        const qreal lockupW = qMin(W - 2 * padX - stripW, W * 0.62);
+        const qreal lockupW = qMin(W - 2 * padX, W * 0.62);
         const qreal lockupH = lockupW / kLockupAspect;
 
         const qreal gapLockup = H * 0.042;
-        const qreal gapRule = H * 0.042;
-        const qreal gapName = H * 0.026;
         const qreal gapMeta = H * 0.020;
+        const qreal scrollW = W * 0.52;
+        const qreal scrollH = qMax(4.0, H * 0.014);
 
         // The tall shape is distributed rather than stacked: the mark and the
         // type sit in the upper two thirds, and the version line anchors to
@@ -485,26 +583,27 @@ VkSplashScreen::Geometry VkSplashScreen::computeGeometry() const
 
         // The mark starts at 16% of H; the type block that follows it is
         // centred in the space between the mark and the version line, and
-        // the version line itself is anchored to the bottom.  A tall splash
-        // that is merely top-anchored leaves a third of itself empty, and
-        // empty reads as unfinished rather than as calm.
+        // the version line itself is anchored to the bottom.
         const qreal lockupTop = H * 0.16;
         const qreal metaBottom = y1 - H * 0.06;
         const qreal blockTop = lockupTop + lockupH + gapLockup;
         const qreal blockBottom = metaBottom - hM - gapMeta;
-        const qreal blockH = gapRule + ruleH + gapName + nH + tH;
+        const qreal blockH = nH + gapScroll + scrollH
+            + (tH > 0.0 ? gapTagline + tH : 0.0);
         const qreal blockY = qMax(blockTop,
                                   blockTop + (blockBottom - blockTop - blockH) / 2.0);
 
-        out.lockup = QRectF(stripW + (W - stripW - lockupW) / 2.0, lockupTop, lockupW, lockupH);
+        out.lockup = QRectF((W - lockupW) / 2.0, lockupTop, lockupW, lockupH);
         qreal y = blockY;
-        const qreal ruleW = W * 0.40;
-        out.rule = QRectF((W - ruleW) / 2.0, y, ruleW, ruleH);
-        y += ruleH + gapRule;
-        out.name = QRectF(padX, y, W - 2 * padX - stripW, nH);
-        y += nH + gapName;
-        out.tagline = QRectF(padX, y, W - 2 * padX - stripW, tH);
-        out.meta = QRectF(padX, metaBottom - hM, W - 2 * padX - stripW, hM);
+        out.name = QRectF(padX, y, W - 2 * padX, nH);
+        y += nH + gapScroll;
+        out.scroll = QRectF((W - scrollW) / 2.0, y, scrollW, scrollH);
+        y += scrollH;
+        if (tH > 0.0) {
+            y += gapTagline;
+            out.tagline = QRectF(padX, y, W - 2 * padX, tH);
+        }
+        out.meta = QRectF(padX, metaBottom - hM, W - 2 * padX, hM);
         break;
     }
 
@@ -516,9 +615,7 @@ VkSplashScreen::Geometry VkSplashScreen::computeGeometry() const
         const qreal markH = markW / kMarkAspect;
 
         const qreal gapMark = H * 0.042;
-        const qreal gapRule = H * 0.042;
-        const qreal gapName = H * 0.026;
-        const qreal gapRule2 = H * 0.042;
+        const qreal gapMeta = H * 0.042;
 
         out.nameFont = uiFont(H * 0.13, QFont::DemiBold);
         out.taglineFont = uiFont(H * 0.046);
@@ -529,40 +626,51 @@ VkSplashScreen::Geometry VkSplashScreen::computeGeometry() const
         const qreal nH = m_info.name.isEmpty() ? 0.0 : fmN.height();
         const qreal tH = m_info.tagline.isEmpty() ? 0.0 : fmT.height();
         const qreal hM = fmM.height();
-        const qreal ruleW = W * 0.16;
+        const qreal scrollW = W * 0.22;
+        const qreal scrollH = qMax(4.0, H * 0.014);
 
         const qreal padX = W * 0.085;
-        const qreal content = markH + gapMark + nH + gapName + tH
-            + gapRule2 + ruleH + gapMark + hM;
+        const qreal content = markH + gapMark + nH + gapScroll + scrollH
+            + (tH > 0.0 ? gapTagline + tH : 0.0) + gapMeta + hM;
         const qreal top = y0 + (y1 - y0 - content) / 2.0;
         qreal y = top;
         out.lockup = QRectF((W - markW) / 2.0, y, markW, markH);
         y += markH + gapMark;
         out.name = QRectF(padX, y, W - 2 * padX, nH);
-        y += nH + gapName;
-        out.tagline = QRectF(padX, y, W - 2 * padX, tH);
-        y += tH + gapRule2;
-        out.rule = QRectF((W - ruleW) / 2.0, y, ruleW, ruleH);
-        y += ruleH + gapMark;
+        y += nH + gapScroll;
+        out.scroll = QRectF((W - scrollW) / 2.0, y, scrollW, scrollH);
+        y += scrollH;
+        if (tH > 0.0) {
+            y += gapTagline;
+            out.tagline = QRectF(padX, y, W - 2 * padX, tH);
+            y += tH;
+        }
+        y += gapMeta;
         out.meta = QRectF(padX, y, W - 2 * padX, hM);
         break;
     }
 
     case Layout::Compact: {
-        // One line, one gap, no rule: the version stands after the name under
-        // a middle dot, so the whole splash is a lockup and a single sentence.
+        // One line, one gap: the version stands after the name under a middle
+        // dot, so the whole splash is a lockup, a sentence and the scroll
+        // window beneath it.
         const qreal lockupW = W * 0.58;
         const qreal lockupH = lockupW / kLockupAspect;
         const qreal gap = H * 0.042;
         out.nameFont = uiFont(H * 0.085, QFont::DemiBold);
         const QFontMetricsF fmN(out.nameFont);
         const qreal lineH = fmN.height();
-        const qreal content = lockupH + gap + lineH;
+        const qreal scrollW = W * 0.40;
+        const qreal scrollH = qMax(3.0, H * 0.013);
+        const qreal content = lockupH + gap + lineH + gapScroll + scrollH;
         const qreal top = y0 + (y1 - y0 - content) / 2.0;
         out.lockup = QRectF((W - lockupW) / 2.0, top, lockupW, lockupH);
         out.name = QRectF(W * 0.06, top + lockupH + gap, W * 0.88, lineH);
-        // No rule and no separate version line: the message font stays the
-        // only extra thing on screen, at the bottom, when there is a message.
+        out.scroll = QRectF((W - scrollW) / 2.0,
+                            top + lockupH + gap + lineH + gapScroll,
+                            scrollW, scrollH);
+        // No separate version line: the message font stays the only extra
+        // thing on screen, at the bottom, when there is a message.
         out.taglineFont = out.nameFont;
         out.metaFont = out.nameFont;
         out.messageFont = uiFont(H * 0.055);
@@ -570,7 +678,6 @@ VkSplashScreen::Geometry VkSplashScreen::computeGeometry() const
     }
     }
 
-    out.progress = QRectF(0, H - out.barHeight, W, out.barHeight);
     return out;
 }
 
@@ -605,9 +712,8 @@ void VkSplashScreen::rebuild()
     m_lockup.setDevicePixelRatio(dpr);
 
     // The Ghost is rendered once, at its huge final size, rather than scaled
-    // on every paint; the bleed also keeps it off the repaint fast path in
-    // show/progress updates, which are frequent.  It is a single colour: it
-    // is a wash of the accent, not a mark.
+    // on every paint; the bleed also keeps it off the repaint fast path.  It
+    // is a single colour: it is a wash of the accent, not a mark.
     if (m_ornament == Ornament::Ghost) {
         const qreal h = 2.2 * height();
         const QSize ghostBox(qRound(h * kMarkAspect), qRound(h));
@@ -621,6 +727,11 @@ void VkSplashScreen::rebuild()
         m_ghostDevice = QSize();
         m_ghostLogical = QSize();
     }
+
+    // The scroll band is a picture, not a gradient: the same two ramps every
+    // frame, slid under a clip.  Building it here means the animation costs
+    // one blit per frame instead of a Floyd-Steinberg diffusion.
+    buildScrollBand();
 
     // The widget palette is the scheme too, so anything a style draws and the
     // window that opens behind it agree with the splash.
@@ -643,6 +754,7 @@ bool VkSplashScreen::event(QEvent *e)
             m_everShown = true;
             m_completed = false;
             m_fadingOut = false;
+            m_finishRequested = false;
             // Zero the opacity before the base class spins the event loop
             // waiting for the window to map, so nothing ever paints at full
             // strength first.
@@ -664,15 +776,32 @@ void VkSplashScreen::hideEvent(QHideEvent *event)
 {
     QWidget::hideEvent(event);
 
-    // finish(QWidget *) is close() and a mouse click is hide(); neither can be
-    // intercepted, so this is where every exit path lands.  Ignoring the event
+    // Every exit path lands here: finish(), QSplashScreen::finish(widget),
+    // which is close(), and a click, which is hide().  Ignoring the event
     // would leave the widget stuck, because QWidget::setVisible() then decides
     // it is already in the state it was asked to change to.  Instead the hide
-    // is allowed to happen and the window is put back for the length of the
-    // fade, which is invisible because nothing has been repainted since.
+    // is allowed and the window is put back: for the length of the fade once
+    // the minimum duration has elapsed, or for the rest of the minimum when it
+    // has not.  Nothing has been repainted in between, so neither is seen.
     if (qApp->closingDown() || m_completed || m_fadingOut || !m_everShown) {
         return;
     }
+
+    m_finishRequested = true;
+
+    if (!minimumElapsed()) {
+        // Asked to leave too early.  Put it back and let the minimum timer
+        // start the fade when the two seconds are up; the animation is still
+        // running and must be seen to finish.
+        m_restorePending = true;
+        QMetaObject::invokeMethod(this, [this] {
+            m_restorePending = false;
+            show();
+            scheduleMinimum();
+        }, Qt::QueuedConnection);
+        return;
+    }
+
     if (windowOpacity() <= 0.0) {
         m_completed = true;
         return;
@@ -692,6 +821,71 @@ void VkSplashScreen::beginFadeIn()
     m_opacity->setStartValue(0.0);
     m_opacity->setEndValue(1.0);
     m_opacity->start();
+}
+
+void VkSplashScreen::beginScroll()
+{
+    m_shownClock.start();
+    m_scroll->stop();
+    m_scrollProgress = 0.0;
+    m_scroll->setDuration(m_minimumDurationMs);
+    if (m_minimumDurationMs > 0) {
+        // The eased property is the whole animation; a repaint per frame is
+        // QPropertyAnimation's default cadence, not a hand-rolled 60 Hz timer.
+        m_scroll->start();
+    } else {
+        // No duration, no animation: sit at the resting state.
+        setScrollProgress(1.0);
+    }
+
+    // An exit asked for before the first frame could not be timed then, because
+    // there was no clock yet.  Now there is one: honour it from this moment.
+    if (m_finishRequested) {
+        scheduleMinimum();
+    }
+}
+
+bool VkSplashScreen::minimumElapsed() const
+{
+    // No painted frame yet means no screen time has passed, whatever the
+    // platform was doing while it mapped the window.
+    return m_shownClock.isValid()
+        && m_shownClock.elapsed() >= m_minimumDurationMs;
+}
+
+void VkSplashScreen::scheduleMinimum()
+{
+    if (!m_shownClock.isValid() || m_minimumTimer->isActive()) {
+        return;
+    }
+    const qint64 remaining = qint64(m_minimumDurationMs) - m_shownClock.elapsed();
+    m_minimumTimer->start(int(qMax<qint64>(0, remaining)));
+}
+
+void VkSplashScreen::onMinimumElapsed()
+{
+    if (!m_finishRequested || m_completed || m_fadingOut) {
+        return;
+    }
+    // The hide that was deferred may have completed before the timer fired;
+    // the fade needs a visible window to fade.
+    if (!isVisible()) {
+        show();
+    }
+    beginFadeOut();
+}
+
+void VkSplashScreen::requestExit()
+{
+    m_finishRequested = true;
+    if (minimumElapsed()) {
+        beginFadeOut();
+    } else {
+        // The application is ready before the splash has had its moment.  The
+        // exit is deferred rather than cancelled: the screen stays up, the
+        // animation finishes, and the fade starts on time.
+        scheduleMinimum();
+    }
 }
 
 void VkSplashScreen::beginFadeOut()
@@ -728,11 +922,21 @@ void VkSplashScreen::finish()
         close();
         return;
     }
-    beginFadeOut();
+    requestExit();
 }
 
 void VkSplashScreen::drawContents(QPainter *painter)
 {
+    // The minimum duration and the scroll animation are measured from the
+    // first painted frame, not from QEvent::Show.  Showing a top-level window
+    // can spend a moment waiting for the compositor to map it; a clock started
+    // at Show would count that wait as screen time, and the splash could leave
+    // before it had been visible for the two seconds it promises.
+    if (!m_scrollStarted) {
+        m_scrollStarted = true;
+        beginScroll();
+    }
+
     painter->setRenderHint(QPainter::Antialiasing, true);
     painter->setRenderHint(QPainter::TextAntialiasing, true);
 
@@ -761,15 +965,14 @@ void VkSplashScreen::drawContents(QPainter *painter)
     // argue with it for the reader's eye.
     drawOrnament(painter);
 
-    // Full-strength accent, where it is a line rather than a field: a dithered
-    // hairline along the top edge, and the layout's rule — horizontal in
-    // Standard/Hero, vertical in Banner/Stack — wherever the arrangement
-    // puts it.  These carry the brand at full saturation without putting any
-    // text on top of it, and they are made of the scheme's own colours rather
-    // than a third colour a smooth ramp would have invented.
-    drawDitherBar(painter, m_geometry.topRule);
-    drawDitherBar(painter, m_geometry.strip);
-    drawDitherBar(painter, m_geometry.rule);
+    // Full-strength accent, where it is a field rather than text: the two
+    // solid bars that frame the composition.  Solid, not dithered — the dither
+    // belongs to the one element that moves, and a dither in a solid bar is a
+    // mistake rather than a texture.  They are identical in weight; a frame
+    // heavier at one end is an imbalance nobody can name but everybody sees.
+    const QColor accent(m_scheme.a);
+    painter->fillRect(m_geometry.topFrame, accent);
+    painter->fillRect(m_geometry.bottomFrame, accent);
 
     if (!m_lockup.isNull()) {
         // The source rectangle is in the pixmap's *logical* coordinates, which
@@ -829,17 +1032,10 @@ void VkSplashScreen::drawContents(QPainter *painter)
         painter->setOpacity(1.0);
     }
 
-    if (m_showProgress) {
-        // Track in `plate`, fill in `a`: on a `paper` background these are the
-        // two colours that are actually meant to be looked at rather than read.
-        painter->fillRect(m_geometry.progress, QColor(m_scheme.plate));
-        const qreal done = m_geometry.progress.width() * m_progress / 100.0;
-        if (done > 0.0) {
-            painter->fillRect(QRectF(m_geometry.progress.topLeft(),
-                                     QSizeF(done, m_geometry.progress.height())),
-                              QColor(m_scheme.a));
-        }
-    }
+    // Last, so the type is already on the page it may sit near: the band is
+    // clipped to the window and cannot touch it, but painting it last keeps
+    // that true by construction rather than by arithmetic.
+    drawScrollBar(painter);
 }
 
 void VkSplashScreen::drawOrnament(QPainter *painter) const
@@ -848,7 +1044,7 @@ void VkSplashScreen::drawOrnament(QPainter *painter) const
         return;
     }
 
-    // The base opacities, light scheme, per §4.  Dark gets kDarkOrnamentBoost
+    // The base opacities, light scheme, per §5.  Dark gets kDarkOrnamentBoost
     // on top: on near-black a 6% wash of a mid-tone accent is barely there,
     // and the ornament is meant to be noticed.
     qreal alpha = 0.0;

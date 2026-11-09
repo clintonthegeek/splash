@@ -17,6 +17,7 @@ class QLabel;
 class QPushButton;
 class QRadioButton;
 class QSlider;
+class QSpinBox;
 class QTimer;
 
 /** The lockup on its own, on the scheme's own ground, at whatever hue. */
@@ -75,8 +76,10 @@ public:
 
     /// Write the window and a splash gallery — every layout, both grounds,
     /// every ornament — into `dir`.  Returns the files written.  Needs no
-    /// display and no user input.
-    QStringList renderShots(const QString &dir, bool dark, const QString &schemeKey);
+    /// display and no user input.  `scrollProgress` pins the band for the
+    /// stills; 0.5 shows it spanning the window.
+    QStringList renderShots(const QString &dir, bool dark, const QString &schemeKey,
+                            qreal scrollProgress = 0.5);
 
 private:
     void tick();
@@ -95,6 +98,7 @@ private:
     QComboBox *m_layoutCombo = nullptr;
     QComboBox *m_ornamentCombo = nullptr;
     QPushButton *m_splashButton = nullptr;
+    QSpinBox *m_minimumSpin = nullptr;
     QList<Swatch *> m_swatches;
     QLabel *m_contrastLabel = nullptr;
     QLabel *m_statusLabel = nullptr;

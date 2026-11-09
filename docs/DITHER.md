@@ -144,8 +144,12 @@ across 480×300 pixels, the banding is invisible at that opacity, and dithering
 it would put visible noise in the background of every application in the
 family.
 
-The progress bar is not dithered either: its track is `plate` and its fill is
-`a`, both flat.
+The frame — the solid `a` bars along the top and bottom edges — is flat by
+definition. A dither in a bar that is solid is not a dither, it is a mistake.
+
+The scroll bar is the only dithered thing on the screen, and it is the only
+thing that moves. That is the rule that keeps the dither readable as an
+intentional mark rather than as texture everywhere.
 
 ## 6. The knob
 

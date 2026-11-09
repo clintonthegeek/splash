@@ -88,35 +88,38 @@ the wheel — there is no rotation that makes white text on it readable, because
 darkening `b` breaks the mark's balance, because `b` is half of the logo.
 
 So: **`paper` is the splash background. The mark carries the colour. Text is
-always `ink` on `paper`.** The accent gradient appears as a deliberate band — a
-rule under the wordmark, a progress track — and never underneath body text.
+always `ink` on `paper`.** The accent appears as a solid frame, and as a
+dithered band that moves — and never underneath body text.
 
 ## 4. Splash composition
 
-Fixed across the family, top to bottom:
+Five layouts, one composition. `Standard` is the vertical one, top to bottom:
 
 ```
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  ← a → b hairline, full bleed
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓  ← solid a, full bleed
 ┃                                         ┃
 ┃                                         ┃  paper, plus a 45° wash of
 ┃         ██ ViB  KODER.ca                ┃  a → b at 11% opacity
 ┃                                         ┃
-┃           ─────────                     ┃  a → b gradient rule
-┃                                         ┃
 ┃           DirectDAV                     ┃  DemiBold, ink
-┃           Tagline, one line             ┃  Regular, ink
 ┃                                         ┃
-┃           1.4.2 · built 2026-10-19      ┃  Regular, smallest
+┃           ░▓▒░▓▒░▓▒░▓▒░▓▒░              ┃  the dithered scroll bar
 ┃                                         ┃
-┃  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  ┃  progress: plate track, a fill
-└─────────────────────────────────────────┘
+┃           Tagline, one line             ┃  Regular, ink at 88%
+┃           1.4.2 · built 2026-10-19      ┃  Regular, ink at 78%
+┃                                         ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  ← solid a, full bleed
 ```
 
-- 480 × 300 by default, centred, frameless.
+- 480 × 300 for `Standard`; the other four are in [LAYOUTS.md](LAYOUTS.md).
 - Fades in and out over 220 ms. Non-blocking throughout.
-- The two accent rules are **dithered**, not smooth gradients: a small palette
-  of the ramp's own colours, mixed by Floyd–Steinberg, so the bar is made of
-  pixels and of the brand's colours. See [DITHER.md](DITHER.md).
+- **No progress bar.** The splash cannot know how long the application will
+  take, so it does not claim to. It is up for two seconds, or until the
+  application is ready, whichever is later.
+- The scroll bar is the one moving element: a dithered band slides through a
+  window beneath the name, twice, and the window is empty at both ends. See
+  [LAYOUTS.md](LAYOUTS.md) §4.
+- The frame is the only place `a` appears at full strength as a field.
 - The lockup is drawn in `a`, `b` and `ink` — never reversed out of a coloured
   field. Reversing it would make the mark monochrome, and a monochrome
   VibeKoder is not a VibeKoder.

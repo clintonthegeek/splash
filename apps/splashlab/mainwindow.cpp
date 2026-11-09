@@ -22,6 +22,7 @@
 #include <QRadioButton>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -36,9 +37,6 @@ constexpr qreal kLockupAspect = 183.3599 / 38.3377;
 /// Roughly 30 frames a second; the rotation is slow enough that a frame of
 /// timer jitter is invisible, and a render loop at full rate is not worth it.
 constexpr int kTickMs = 33;
-
-constexpr int kSplashSteps = 8;
-constexpr int kSplashStepMs = 2000 / kSplashSteps;
 
 QString ratio(double value)
 {
@@ -314,6 +312,17 @@ MainWindow::MainWindow(QWidget *parent)
     }
     shapeLayout->addWidget(m_ornamentCombo);
 
+    // The screen's own contract, made editable: it stays up at least this
+    // long and the scroll animation runs over the same time.  Changing it is
+    // how the deferred exit and a short animation can be judged by hand.
+    shapeLayout->addWidget(caption(shapeBox, QStringLiteral("Minimum on screen"), 11));
+    m_minimumSpin = new QSpinBox(shapeBox);
+    m_minimumSpin->setRange(0, 10000);
+    m_minimumSpin->setSingleStep(250);
+    m_minimumSpin->setValue(2000);
+    m_minimumSpin->setSuffix(QStringLiteral(" ms"));
+    shapeLayout->addWidget(m_minimumSpin);
+
     panelLayout->addWidget(shapeBox);
 
     // --- the real thing
@@ -486,39 +495,40 @@ void MainWindow::showSplash()
 
     auto *splash = new VkBrand::VkSplashScreen(info, this);
     splash->setDark(m_dark);
-    splash->setShowProgress(true);
     splash->setLayout(VkBrand::VkSplashScreen::Layout(
                           m_layoutCombo->currentData().toInt()));
     splash->setOrnament(VkBrand::VkSplashScreen::Ornament(
                             m_ornamentCombo->currentData().toInt()));
-    splash->show();
-    splash->showMessage(QStringLiteral("Starting…"), Qt::AlignLeft);
+    splash->setMinimumDuration(m_minimumSpin->value());
 
-    // Eight steps over two seconds, then out.  Real work in a real splash
-    // screen drives this; here a timer stands in for it, so the behaviour can
-    // be judged and not only the still frame.
-    auto *driver = new QTimer(splash);
-    driver->setInterval(kSplashStepMs);
-    connect(driver, &QTimer::timeout, [splash, driver, step = 0]() mutable {
-        step = qMin(step + 1, kSplashSteps);
-        splash->setProgress(step * 100 / kSplashSteps);
-        if (step < kSplashSteps) {
-            splash->showMessage(QStringLiteral("Loading calendars…  %1%")
-                                    .arg(step * 100 / kSplashSteps));
-            return;
-        }
-        driver->stop();
-        splash->showMessage(QStringLiteral("Ready"));
-        QTimer::singleShot(400, splash, [splash] {
-            splash->finish();
-            splash->deleteLater();
-        });
-    });
-    driver->start();
+    // There is no progress to report and nothing is invented for it.  The
+    // screen keeps itself up for its minimum duration on its own; we ask it to
+    // leave at that point, and give the fade time to finish before deleting
+    // the widget, because finish() is non-blocking.
+    //
+    // Scheduled before show(): showing a top-level widget can block while the
+    // platform maps it, and a timer started afterwards would measure from the
+    // end of that block rather than from the moment the splash appeared.  A
+    // zero duration is the one exception: the timer would fire before there is
+    // anything to finish, so it is armed after show() instead.
+    const int minimum = splash->minimumDuration();
+    auto leave = [splash] {
+        splash->finish();
+        QTimer::singleShot(400, splash, &QObject::deleteLater);
+    };
+    if (minimum > 0) {
+        QTimer::singleShot(minimum, splash, leave);
+    }
+
+    splash->show();
+    if (minimum <= 0) {
+        QTimer::singleShot(0, splash, leave);
+    }
     m_statusLabel->setText(QStringLiteral("Splash running — click it to dismiss it early"));
 }
 
-QStringList MainWindow::renderShots(const QString &dir, bool dark, const QString &schemeKey)
+QStringList MainWindow::renderShots(const QString &dir, bool dark, const QString &schemeKey,
+                                    qreal scrollProgress)
 {
     QDir().mkpath(dir);
     QStringList written;
@@ -556,14 +566,19 @@ QStringList MainWindow::renderShots(const QString &dir, bool dark, const QString
         // Explicit, not m_dark: the -dark files in the gallery must be dark
         // regardless of how the lab itself was launched.
         splash->setDark(shootDark);
-        splash->setShowProgress(true);
-        splash->setProgress(100);
         splash->setLayout(layout);
         splash->setOrnament(ornament);
         splash->show();
         for (int i = 0; i < 8; ++i) {
             QCoreApplication::processEvents();
         }
+        // A still of an animation is a frame.  The window is empty at both
+        // ends of the sweep by design, so the gallery pins the band at the
+        // midpoint — where it spans the window — rather than showing the
+        // resting state and looking as if the bar had been forgotten.  This
+        // is written after the event pump and grabbed without another one, so
+        // the animation cannot advance between the pin and the grab.
+        splash->setScrollProgress(scrollProgress);
         const bool ok = splash->grab().save(path);
         splash->finish();
         splash->deleteLater();

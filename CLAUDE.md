@@ -40,6 +40,12 @@ docs/                DESIGN.md PALETTE.md ICONS.md open-questions.md
   design. The splash background is `paper`; the mark carries the colour.
 - **Splash screens use a fixed stop, never an animated one.** A 120-second
   rotation cannot complete inside a three-second splash.
+- **No progress bar, and no invented status.** The splash cannot know how long
+  the application will take, so it does not claim to. It is up for a minimum of
+  two seconds, or until the application is ready, whichever is later.
+  `showMessage()` still works for an application that has something real to say.
+- **The only moving part is the scroll bar.** A dithered band sweeps through a
+  window beneath the name, twice, empty at both ends. Everything else is still.
 - **Icons: bundle Breeze on Windows/macOS, defer to the platform on Linux.**
   Licence reasoning and the redistribution obligations are in `docs/ICONS.md`.
 

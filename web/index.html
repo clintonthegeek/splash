@@ -119,45 +119,40 @@
     <div class="splash-grid">
       <figure class="splash-card">
         <div class="splash" id="splash-dark">
-          <div class="splash__top-rule"></div>
+          <div class="splash__frame splash__frame--top"></div>
           <div class="splash__content">
             <div class="splash__lockup" id="splash-dark-lockup"></div>
-            <div class="splash__rule"></div>
             <p class="splash__app" data-app-name>DirectDAV</p>
+            <div class="splash__scroll" role="presentation"></div>
             <p class="splash__tagline" data-app-tagline>Calendar and contacts, over WebDAV</p>
             <p class="splash__version">1.4.2 · build 7f3c1a9</p>
           </div>
-          <p class="splash__status">Loading calendars…  62%</p>
-          <div class="splash__progress" role="progressbar" aria-label="Startup progress"
-               aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-valuetext="62 percent">
-            <span class="splash__progress-fill"></span>
-          </div>
+          <div class="splash__frame splash__frame--bottom"></div>
         </div>
         <figcaption>
           Dark mode: <span class="mono">paper</span> at L&nbsp;0.18 under an 11&nbsp;% wash,
-          <span class="mono">ink</span> at L&nbsp;0.97, accent hairlines at full strength.
+          <span class="mono">ink</span> at L&nbsp;0.97, a solid <span class="mono">a</span>
+          frame at both edges, and the dithered scroll bar caught mid-sweep beneath the name.
+          No progress bar: there is nothing honest to put in it.
         </figcaption>
       </figure>
 
       <figure class="splash-card">
         <div class="splash" id="splash-light">
-          <div class="splash__top-rule"></div>
+          <div class="splash__frame splash__frame--top"></div>
           <div class="splash__content">
             <div class="splash__lockup" id="splash-light-lockup"></div>
-            <div class="splash__rule"></div>
             <p class="splash__app" data-app-name>DirectDAV</p>
+            <div class="splash__scroll" role="presentation"></div>
             <p class="splash__tagline" data-app-tagline>Calendar and contacts, over WebDAV</p>
             <p class="splash__version">1.4.2 · build 7f3c1a9</p>
           </div>
-          <p class="splash__status">Loading calendars…  62%</p>
-          <div class="splash__progress" role="progressbar" aria-label="Startup progress"
-               aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-valuetext="62 percent">
-            <span class="splash__progress-fill"></span>
-          </div>
+          <div class="splash__frame splash__frame--bottom"></div>
         </div>
         <figcaption>
           Light mode: <span class="mono">paper</span> at L&nbsp;0.985 under the same 11&nbsp;%
-          wash, <span class="mono">ink</span> at L&nbsp;0.28.
+          wash, <span class="mono">ink</span> at L&nbsp;0.28. The splash is up for two
+          seconds, or until the application is ready, whichever is later.
         </figcaption>
       </figure>
     </div>

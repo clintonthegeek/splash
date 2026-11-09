@@ -144,7 +144,7 @@ apply unchanged.
 
 The one thing that is different on a window, and it is the same reason the
 splash text is never set on a wash: a window is a working surface. The accent
-colour is for the selected tab, the focus ring, the progress bar and the
+colour is for the selected tab, the focus ring, the selection and the
 find-highlight. Everything else is `paper`, `plate` and `ink`.
 
 ## 4. Light and dark
