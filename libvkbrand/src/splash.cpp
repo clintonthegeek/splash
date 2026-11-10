@@ -742,12 +742,19 @@ bool VkSplashScreen::event(QEvent *e)
             m_completed = false;
             m_fadingOut = false;
             m_finishRequested = false;
-            // Zero the opacity before the base class spins the event loop
-            // waiting for the window to map, so nothing ever paints at full
-            // strength first.
+            // Zero the opacity before the event is dispatched, so nothing
+            // ever paints at full strength first.
             setWindowOpacity(0.0);
             beginFadeIn();
         }
+        // Deliberately not QSplashScreen::event(): it calls
+        // waitForWidgetMapped(), which polls QWindow::isVisible() for up to
+        // one second. On Wayland that flag is not set until after the first
+        // commit, so the wait always times out and `show()` takes a full
+        // second — the splash arrives long after the application has
+        // started. This widget has its own show sequence (fade-in, scroll,
+        // deferred finish) and does not need that wait.
+        return QWidget::event(e);
     }
     return QSplashScreen::event(e);
 }
